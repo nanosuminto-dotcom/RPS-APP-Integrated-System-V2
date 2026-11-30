@@ -1654,7 +1654,6 @@ body.light-mode .modal-box table td {
             <div id="nav-logistikAnalysis" onclick="showTab('logistikAnalysis')" class="sidebar-item px-2 py-1.5 text-xs text-white/50 cursor-pointer truncate">Logistik Analysis</div>
             <div id="nav-supplier-analisa" onclick="showTab('supplier-analisa')" class="sidebar-item px-2 py-1.5 text-xs text-white/50 cursor-pointer truncate">Supplier Analysis</div>
             <div id="nav-gm" onclick="showTab('gm')" class="sidebar-item px-2 py-1.5 text-xs text-white/50 cursor-pointer truncate">GrabMerchant</div>
-            <div id="nav-info-promo" onclick="showTab('info-promo')" class="sidebar-item px-2 py-1.5 text-xs text-white/50 cursor-pointer truncate">Info Promo</div>
           </div>
         </div>
 
@@ -4309,83 +4308,7 @@ body.light-mode .modal-box table td {
   </div>
 
 </div>
-<div id="tab-info-promo" class="hidden space-y-4 p-4">
-  <div class="flex justify-between items-center flex-wrap gap-2">
-    <!-- Filter Status Tab (Pills) -->
-    <div class="flex gap-1.5 bg-[#1a1d23] p-1 rounded-xl border border-white/10">
-      <button onclick="filterPromoStatus('all', this)" class="promo-filter-btn active px-3 py-1 rounded-lg text-[10px] font-bold transition text-cyan-400 bg-cyan-500/25">Semua</button>
-      <button onclick="filterPromoStatus('berjalan', this)" class="promo-filter-btn px-3 py-1 rounded-lg text-[10px] font-bold transition text-white/60 hover:text-white">Berjalan</button>
-      <button onclick="filterPromoStatus('akan_datang', this)" class="promo-filter-btn px-3 py-1 rounded-lg text-[10px] font-bold transition text-white/60 hover:text-white">Akan Datang</button>
-      <button onclick="filterPromoStatus('berakhir', this)" class="promo-filter-btn px-3 py-1 rounded-lg text-[10px] font-bold transition text-white/60 hover:text-white">Berakhir</button>
-    </div>
 
-    <!-- Tombol Aksi -->
-    <div class="flex gap-2 items-center">
-      <button onclick="openModalImportPromo()" class="bg-green-600/20 text-green-400 border border-green-500/30 px-3 py-1 rounded text-[10px] font-bold hover:bg-green-600/40 transition flex items-center cursor-pointer">
-        <i class="fa fa-file-excel mr-1"></i> Import Excel
-      </button>
-      
-      <button onclick="loadInfoPromoData()" class="bg-cyan-600/20 text-cyan-400 border border-cyan-500/30 px-3 py-1 rounded text-[10px] font-bold hover:bg-cyan-600/40 transition flex items-center">
-        <i class="fa fa-sync-alt mr-1"></i> Muat Ulang
-      </button>
-    </div>
-  </div>
-  
-  <!-- Container Card Dinamis -->
-  <div id="infoPromoCardContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="col-span-full p-8 text-center text-slate-500 text-xs italic">Memuat data promo...</div>
-  </div>
-</div>
-
-<!-- MODAL IMPORT EXCEL PROMO -->
-<div id="modalImportPromo" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden animate-fadeIn">
-  <div class="glass w-full max-w-md p-6 relative border border-white/10 bg-[#1a1d23]/95 shadow-2xl rounded-2xl">
-    <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-3">
-      <p class="text-xs font-bold uppercase tracking-wider text-cyan-400">Import Data Promo & Price Tag</p>
-      <button onclick="closeModalImportPromo()" class="text-white/40 hover:text-white text-sm font-black">&times;</button>
-    </div>
-    <div class="space-y-4">
-      <div class="border-2 border-dashed border-white/15 rounded-lg p-6 text-center hover:border-cyan-500/50 transition cursor-pointer relative">
-        <input type="file" id="excelFilePromoModal" accept=".xlsx, .xls" class="absolute inset-0 opacity-0 cursor-pointer" onchange="previewExcelPromo(event)">
-        <i class="fa fa-file-excel text-3xl text-green-400 mb-2"></i>
-        <p class="text-xs font-bold text-white/80">Klik atau seret file Excel ke sini</p>
-        <p class="text-[9px] text-white/40 mt-1">Urutan: Kode, Nama, Retail, Tanggal, Golongan, Promosi, s.d, B-Buy, Harga-disc, Merk</p>
-      </div>
-      <div id="importPreviewInfo" class="hidden text-[10px] text-cyan-300 bg-cyan-500/10 p-2 rounded border border-cyan-500/20">
-        File terpilih: <span id="fileNamePreview" class="font-bold"></span> (<span id="fileRowCount">0</span> baris data)
-      </div>
-    </div>
-    <div class="flex justify-end gap-2 mt-6 pt-3 border-t border-white/10">
-      <button onclick="closeModalImportPromo()" class="px-4 py-1.5 rounded text-[10px] font-bold bg-white/5 text-white/60 hover:bg-white/10 transition">Batal</button>
-      <button id="btnExecImport" onclick="executeImportPromo()" disabled class="px-4 py-1.5 rounded text-[10px] font-bold bg-cyan-600 text-white opacity-50 cursor-not-allowed transition">Proses Import</button>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL IMPORT EXCEL PROMO -->
-<div id="modalImportPromo" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden animate-fadeIn">
-  <div class="glass w-full max-w-md p-6 relative border border-white/10 bg-[#1a1d23]/95 shadow-2xl rounded-2xl">
-    <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-3">
-      <p class="text-xs font-bold uppercase tracking-wider text-cyan-400">Import Data Promo & Price Tag</p>
-      <button onclick="closeModalImportPromo()" class="text-white/40 hover:text-white text-sm font-black">&times;</button>
-    </div>
-    <div class="space-y-4">
-      <div class="border-2 border-dashed border-white/15 rounded-lg p-6 text-center hover:border-cyan-500/50 transition cursor-pointer relative">
-        <input type="file" id="excelFilePromoModal" accept=".xlsx, .xls" class="absolute inset-0 opacity-0 cursor-pointer" onchange="previewExcelPromo(event)">
-        <i class="fa fa-file-excel text-3xl text-green-400 mb-2"></i>
-        <p class="text-xs font-bold text-white/80">Klik atau seret file Excel ke sini</p>
-        <p class="text-[9px] text-white/40 mt-1">Urutan: Kode, Nama, Retail, Tanggal, Golongan, Promosi, s.d, B-Buy, Harga-disc, Merk</p>
-      </div>
-      <div id="importPreviewInfo" class="hidden text-[10px] text-cyan-300 bg-cyan-500/10 p-2 rounded border border-cyan-500/20">
-        File terpilih: <span id="fileNamePreview" class="font-bold"></span> (<span id="fileRowCount">0</span> baris data)
-      </div>
-    </div>
-    <div class="flex justify-end gap-2 mt-6 pt-3 border-t border-white/10">
-      <button onclick="closeModalImportPromo()" class="px-4 py-1.5 rounded text-[10px] font-bold bg-white/5 text-white/60 hover:bg-white/10 transition">Batal</button>
-      <button id="btnExecImport" onclick="executeImportPromo()" disabled class="px-4 py-1.5 rounded text-[10px] font-bold bg-cyan-600 text-white opacity-50 cursor-not-allowed transition">Proses Import</button>
-    </div>
-  </div>
-</div>
 
       <!-- KONTEN HALAMAN CARD MENU (Hanya Mode Mobile) -->
       <div id="tab-menu" class="tab-pane hidden w-full min-h-screen bg-[#07090e] flex justify-center items-center pb-20">
@@ -4496,14 +4419,6 @@ body.light-mode .modal-box table td {
                   </div>
                   <span class="text-[10px] font-bold text-gray-200 group-hover:text-violet-300 transition-colors leading-tight">Supplier Analysis</span>
                 </div>
-
-                <div onclick="showTab('info-promo')" class="bg-gradient-to-br from-[#1b222d] to-[#12161f] border border-sky-500/20 hover:border-sky-400 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 active:scale-95 shadow-lg shadow-black/50 group">
-                  <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-400 to-blue-600 flex items-center justify-center text-white mb-2.5 shadow-md shadow-sky-500/30 group-hover:scale-110 transition-transform">
-                    <i class="fa fa-bullhorn text-base"></i>
-                  </div>
-                  <span class="text-[10px] font-bold text-gray-200 group-hover:text-sky-300 transition-colors leading-tight">Info Promo</span>
-                </div>
-
                 <div onclick="showTab('gm')" class="bg-gradient-to-br from-[#1b222d] to-[#12161f] border border-emerald-500/20 hover:border-emerald-400 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 active:scale-95 shadow-lg shadow-black/50 group">
                   <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-400 to-green-600 flex items-center justify-center text-white mb-2.5 shadow-md shadow-emerald-500/30 group-hover:scale-110 transition-transform">
                     <i class="fa fa-store text-base"></i>
@@ -4532,14 +4447,6 @@ body.light-mode .modal-box table td {
                   </div>
                   <span class="text-[10px] font-bold text-gray-200 group-hover:text-lime-300 transition-colors leading-tight">Finance Input</span>
                 </div>
-
-                <div onclick="showTab('payment-plan')" class="bg-gradient-to-br from-[#1b222d] to-[#12161f] border border-cyan-500/20 hover:border-cyan-400 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 active:scale-95 shadow-lg shadow-black/50 group">
-                  <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-white mb-2.5 shadow-md shadow-cyan-500/30 group-hover:scale-110 transition-transform">
-                    <i class="fa fa-calendar-days text-base"></i>
-                  </div>
-                  <span class="text-[10px] font-bold text-gray-200 group-hover:text-cyan-300 transition-colors leading-tight">Payment Plan</span>
-                </div>
-
                 <div onclick="showTab('payment')" class="bg-gradient-to-br from-[#1b222d] to-[#12161f] border border-emerald-600/20 hover:border-emerald-400 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300 active:scale-95 shadow-lg shadow-black/50 group">
                   <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-600 to-cyan-700 flex items-center justify-center text-white mb-2.5 shadow-md shadow-emerald-600/30 group-hover:scale-110 transition-transform">
                     <i class="fa fa-money-check-dollar text-base"></i>
@@ -4624,10 +4531,8 @@ body.light-mode .modal-box table td {
       <div id="tab-logistikAnalysis" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Logistik Analysis</h1></div>
       <div id="tab-supplier-analisa" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Supplier Analysis</h1></div>
       <div id="tab-gm" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">GrabMerchant</h1></div>
-      <div id="tab-info-promo" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Info Promo</h1></div>
       <div id="tab-dashboardFinance" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Finance Dashboard</h1></div>
       <div id="tab-financeInput" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Finance Input</h1></div>
-      <div id="tab-payment-plan" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Payment Plan</h1></div>
       <div id="tab-payment" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Payment</h1></div>
       <div id="tab-paymentSearch" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Payment Report</h1></div>
       <div id="tab-accountTransfer" class="tab-pane hidden"><h1 class="text-2xl font-bold text-cyan-400">Account Transfer</h1></div>
@@ -5412,7 +5317,6 @@ window.addEventListener('DOMContentLoaded', () => {
         case 'logistik': if (typeof LogistikApp !== 'undefined') LogistikApp.init(); break;
         case 'logistikAnalysis': if (typeof loadLogistikAnalysisModule === "function") loadLogistikAnalysisModule(); break;
         case 'gm': if (typeof loadGMData === "function") loadGMData(); break;
-        case 'info-promo': if (typeof loadInfoPromoData === "function") loadInfoPromoData(); break;
         case 'po': if (typeof loadPOTab === "function") loadPOTab(); break;
         case 'purchase': if (typeof loadBeliTab === "function") loadBeliTab(); break;
         case 'purchase-analisa': break; 
