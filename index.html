@@ -17612,6 +17612,30 @@ const PREFERRED_GM_COLUMNS = [
   'StoreID'
 ];
 
+// Helper ambil semua baris tabel di Supabase tanpa batasan 1.000 baris per request
+async function fetchAllGMRows(tableName, pageSize = 1000) {
+  let allRows = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await dbClient
+      .from(tableName)
+      .select('*')
+      .range(from, to);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows = allRows.concat(data);
+
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return allRows;
+}
+
 // Helper format waktu sesuai pola pada tabel LOG_GM (DD/MM/YYYY HH:mm:ss)
 function formatGMLogTime(dateObj = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -17694,15 +17718,11 @@ async function loadGMData() {
 
   if (!tbody || !thead) return;
 
-  thead.innerHTML = `<th class="p-3 text-cyan-400 italic">Mengambil data ${selectedBranch} dari Supabase...</th>`;
+  thead.innerHTML = `<th class="p-3 text-cyan-400 italic">Mengambil semua data ${selectedBranch} dari Supabase...</th>`;
   tbody.innerHTML = '';
 
   try {
-    const { data, error } = await dbClient
-      .from(selectedBranch)
-      .select('*');
-
-    if (error) throw error;
+    const data = await fetchAllGMRows(selectedBranch);
 
     if (!data || data.length === 0) {
       thead.innerHTML = '<th class="p-3 text-yellow-400 font-bold">Informasi: Tabel Kosong</th>';
@@ -18181,13 +18201,7 @@ function processExcelSync(event) {
         didOpen: () => { Swal.showLoading(); }
       });
 
-      const { data: existingRows, error: fetchErr } = await dbClient
-        .from(targetSyncBranch)
-        .select('*');
-
-      if (fetchErr) {
-        throw new Error(`Gagal membaca tabel ${targetSyncBranch}: ${fetchErr.message}`);
-      }
+      const existingRows = await fetchAllGMRows(targetSyncBranch);
 
       if (!existingRows || existingRows.length === 0) {
         throw new Error(`Tabel ${targetSyncBranch} masih kosong. Silakan lakukan Import Master CSV terlebih dahulu.`);
@@ -18522,21 +18536,28 @@ async function promptDownloadCSV() {
   });
 
   try {
-    const { data, error } = await dbClient
-      .from(branch)
-      .select('*');
+    const data = await fetchAllGMRows(branch);
 
     Swal.close();
 
-    if (error) throw error;
+    if (!data || data.length === 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Data Kosong',
+        text: 'Tidak ada data ditemukan pada tabel tersebut.',
+        background: '#1a1d23',
+        color: '#fff'
+      });
+      return;
+    }
 
-    const validRows = (data || []).filter(item => isValidGMProductRow(item));
+    const validRows = data.filter(item => isValidGMProductRow(item));
 
     if (validRows.length === 0) {
       Swal.fire({
         icon: 'warning',
         title: 'Data Kosong',
-        text: 'Tidak ada data ditemukan pada tabel tersebut.',
+        text: 'Tidak ada data produk valid ditemukan pada tabel tersebut.',
         background: '#1a1d23',
         color: '#fff'
       });
