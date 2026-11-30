@@ -5212,7 +5212,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         const tabsProfileCheck = [
           'dashboard','input','search','analisa', 'po', 'purchase', 'payment-plan', 'purchase-analisa', 'supplier-analisa', 'logistik', 'logistikAnalysis', 'gm', 'online', 'grafik', 'grafikBar', 
-          'payment', 'dashboardFinance', 'financeInput', 'paymentSearch', 'accountTransfer', 'info-promo',
+          'payment', 'dashboardFinance', 'financeInput', 'paymentSearch', 'accountTransfer',
           'settingsUsers','settingsCabang', 'settingsSupplier', 'settingsApk', 'settingsZap'
         ];
         tabsProfileCheck.forEach(t => {
@@ -5268,7 +5268,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
       const tabs = [
         'dashboard','input','search','analisa', 'po', 'purchase', 'payment-plan', 'purchase-analisa', 'supplier-analisa', 'logistik', 'logistikAnalysis', 'gm', 'online', 'grafik', 'grafikBar', 
-        'payment', 'dashboardFinance', 'financeInput', 'paymentSearch', 'accountTransfer', 'info-promo',
+        'payment', 'dashboardFinance', 'financeInput', 'paymentSearch', 'accountTransfer',
         'settingsUsers','settingsCabang', 'settingsSupplier', 'settingsApk', 'settingsZap'
       ];
       
@@ -17587,102 +17587,173 @@ function filterSupplierTable() {
 }
 
 // ==========================================================
-// MODUL GRAB MERCHANT (SUPABASE INTEGRATED)
+// MODUL GRAB MERCHANT (FULL SUPABASE INTEGRATED - SAFE LOAD)
 // ==========================================================
 
-let targetBranch = "GM_KGD";
-let targetSyncBranch = "GM_KGD";
+var targetBranch = window.targetBranch || "GM_KGD";
+var targetSyncBranch = window.targetSyncBranch || "GM_KGD";
+var gmSortDirection = window.gmSortDirection || {};
 
-// 1. Ambil dan Render Data Berdasarkan Cabang yang Dipilih di Dropdown Utama dari Supabase
+const PREFERRED_GM_COLUMNS = [
+  '*ItemID',
+  '*ItemName',
+  '*Price',
+  '*CategoryName',
+  '*GrabCategoryName',
+  'AvailabilitySchedule',
+  '*AvailableStatus',
+  'BarcodeNumber',
+  'SKUNumber',
+  'Description',
+  'Photo1',
+  'Photo2',
+  'Photo3',
+  'Photo4',
+  'NoOfUnitsPerItem',
+  'SizeOf1Unit',
+  'ItemSizeVariesSlightly',
+  'OptionGroup1',
+  'StoreID'
+];
+
+function isGrabInstructionRow(objOrText) {
+  const raw = typeof objOrText === 'string'
+    ? objOrText
+    : Object.values(objOrText || {}).join(' ');
+
+  const upper = String(raw || '').toUpperCase();
+  const instructionKeywords = [
+    'JANGAN MENGHAPUS ATAU MENGEDIT',
+    'JANGAN UBAH ID HIDANGAN',
+    'ID UNIK UNTUK HIDANGAN',
+    'KOLOM INI WAJIB DIISI',
+    'KOLOM INI TIDAK BOLEH KOSONG',
+    'NAMA DARI HIDANGAN TERSEBUT',
+    'HARGA HIDANGAN DALAM MATA UANG LOKAL',
+    'KATEGORI HIDANGAN INI',
+    'LIHAT RESOURCES/DEPARTMENT_LIST.CSV',
+    'SALIN NAMA DEPARTEMEN',
+    'IMPORTANT: DO NOT MAKE CHANGES TO ANY STORE IDS'
+  ];
+
+  return instructionKeywords.some(kw => upper.includes(kw));
+}
+
+function isValidGMProductRow(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (isGrabInstructionRow(obj)) return false;
+
+  const itemId = String(obj['*ItemID'] ?? obj.ItemID ?? '').trim();
+  const itemName = String(obj['*ItemName'] ?? obj.ItemName ?? '').trim();
+
+  if (!itemId || itemId.startsWith('-') || itemId.length < 6 || itemId.length > 60 || /\s/.test(itemId)) {
+    return false;
+  }
+
+  const unitOnly = itemId.toLowerCase();
+  if (['-ml', '-l', '-g', '-kg', 'ml', 'l', 'g', 'kg'].includes(unitOnly)) {
+    return false;
+  }
+
+  if (!itemName) {
+    return false;
+  }
+
+  return true;
+}
+
 async function loadGMData() {
   const tbody = document.getElementById('gmTableBody');
   const thead = document.getElementById('tableHeader');
   const branchSelectEl = document.getElementById('branchSelect');
   const selectedBranch = branchSelectEl ? branchSelectEl.value : targetBranch;
-  
+
   if (!tbody || !thead) return;
-  
-  console.log("--> Sedang mengambil data dari tabel Supabase:", selectedBranch);
-  
+
   thead.innerHTML = `<th class="p-3 text-cyan-400 italic">Mengambil data ${selectedBranch} dari Supabase...</th>`;
   tbody.innerHTML = '';
-  
+
   try {
-    let { data, error } = await dbClient
+    const { data, error } = await dbClient
       .from(selectedBranch)
       .select('*');
-
-    console.log("--> Hasil Response dari Supabase:", { data, error });
 
     if (error) throw error;
 
     if (!data || data.length === 0) {
-      thead.innerHTML = '<th class="p-3 text-yellow-400 font-bold">Informasi: Tabel Kosong / RLS Terkunci</th>';
-      tbody.innerHTML = `<tr><td class="p-4 text-center text-yellow-300 italic">Tabel <b>${selectedBranch}</b> mengembalikan 0 baris. Silakan lakukan <b>Import</b> atau <b>Sinkron</b> untuk memasukkan data.</td></tr>`;
+      thead.innerHTML = '<th class="p-3 text-yellow-400 font-bold">Informasi: Tabel Kosong</th>';
+      tbody.innerHTML = `<tr><td class="p-4 text-center text-yellow-300 italic">Tidak ada data ditemukan pada tabel <b>${selectedBranch}</b>.</td></tr>`;
       updateStatistics();
       return;
     }
 
-    // FILTER: Buang baris instruksi template Grab jika sempat tersimpan di database
-    const filteredData = data.filter(item => {
-      const rowString = JSON.stringify(item).toUpperCase();
-      return !rowString.includes("JANGAN MENGHAPUS ATAU MENGEDIT");
-    });
+    const filteredData = data.filter(item => isValidGMProductRow(item));
 
     if (filteredData.length === 0) {
       thead.innerHTML = '<th class="p-3 text-yellow-400 font-bold">Informasi: Tabel Kosong</th>';
-      tbody.innerHTML = `<tr><td class="p-4 text-center text-yellow-300 italic">Tidak ada data produk ditemukan pada tabel <b>${selectedBranch}</b>.</td></tr>`;
+      tbody.innerHTML = `<tr><td class="p-4 text-center text-yellow-300 italic">Tidak ada data produk valid pada tabel <b>${selectedBranch}</b>.</td></tr>`;
       updateStatistics();
       return;
     }
 
-    const headers = Object.keys(filteredData[0]);
+    const rawKeys = Object.keys(filteredData[0]).filter(k => k.toUpperCase() !== 'IS_UPDATED');
+    const orderedKeys = [
+      ...PREFERRED_GM_COLUMNS.filter(col => rawKeys.includes(col)),
+      ...rawKeys.filter(col => !PREFERRED_GM_COLUMNS.includes(col))
+    ];
 
-    // Render Header dengan dukungan Sorting
     let headerHtml = "";
-    headers.forEach((h, index) => {
-      headerHtml += `<th onclick="sortTable(${index})" class="p-2.5 whitespace-nowrap uppercase font-bold tracking-wider cursor-pointer hover:text-cyan-400 transition select-none" title="Klik untuk mengurutkan">
-        ${h} ↕
+    orderedKeys.forEach((h, index) => {
+      headerHtml += `<th onclick="sortTable(${index})" class="px-3 py-2.5 whitespace-nowrap uppercase text-[11px] font-bold tracking-wider text-slate-300 cursor-pointer hover:text-cyan-400 transition select-none" title="Klik untuk mengurutkan">
+        ${h} <span class="text-slate-500 ml-0.5">↕</span>
       </th>`;
     });
     thead.innerHTML = headerHtml;
-    
-    // Render Rows
+
     let rowsHtml = "";
     filteredData.forEach(item => {
-      const row = headers.map(h => item[h]);
-      
-      let isUpdated = row.some(cell => String(cell).includes("UPDATED")); 
-      let rowBgClass = isUpdated ? 'bg-amber-500/10 hover:bg-amber-500/20' : 'hover:bg-white/5';
-      
-      rowsHtml += `<tr class="${rowBgClass} transition">`;
-      
-      row.forEach((cell, cellIndex) => {
-        let cellVal = (cell !== null && cell !== undefined) ? String(cell) : '';
-        
-        if (cellVal === 'UPDATED' && cellIndex === row.length - 1) return; 
+      const isUpdated = String(item.IS_UPDATED || '').trim().toUpperCase() === 'UPDATED';
+      const rowBgClass = isUpdated
+        ? 'bg-amber-500/10 hover:bg-amber-500/20'
+        : 'hover:bg-white/[0.04]';
 
-        let isPerm = (cellVal === 'UNAVAILABLE_PERMANENTLY');
-        let isAvail = (cellVal === 'AVAILABLE');
-        
-        let cellClass = 'p-2.5 whitespace-nowrap text-white';
-        
+      rowsHtml += `<tr class="border-b border-white/5 ${rowBgClass} transition">`;
+
+      orderedKeys.forEach((colKey, cellIndex) => {
+        const rawVal = item[colKey];
+        const cellVal = (rawVal !== null && rawVal !== undefined) ? String(rawVal) : '';
+        const upperVal = cellVal.trim().toUpperCase();
+
+        const isPerm = upperVal === 'UNAVAILABLE_PERMANENTLY';
+        const isAvail = upperVal === 'AVAILABLE';
+
+        let cellClass = 'px-3 py-2.5 whitespace-nowrap text-xs text-white';
+
+        if (colKey === '*ItemID') {
+          cellClass = 'px-3 py-2.5 whitespace-nowrap text-[11px] font-mono text-slate-300';
+        } else if (colKey === '*ItemName') {
+          cellClass = 'px-3 py-2.5 whitespace-nowrap text-xs font-medium text-white';
+        } else if (colKey === '*Price') {
+          cellClass = 'px-3 py-2.5 whitespace-nowrap text-xs font-mono text-slate-200';
+        }
+
         if (isPerm) {
-          cellClass = 'p-2.5 whitespace-nowrap font-bold text-red-400 bg-red-600/20 border border-red-500/30';
+          cellClass = 'px-3 py-2.5 whitespace-nowrap text-xs font-bold text-red-400 bg-red-600/20 border border-red-500/30 rounded';
         } else if (isAvail) {
-          cellClass = 'p-2.5 whitespace-nowrap font-bold text-emerald-400';
+          cellClass = 'px-3 py-2.5 whitespace-nowrap text-xs font-bold text-emerald-400';
         }
 
         if (isUpdated) {
           cellClass += ' border-l border-r border-amber-500/30';
+          if (cellIndex === 0) cellClass += ' border-l-2 border-l-amber-400';
         }
 
         rowsHtml += `<td class="${cellClass}">${cellVal}</td>`;
       });
-      
+
       rowsHtml += `</tr>`;
     });
-    
+
     tbody.innerHTML = rowsHtml;
     updateStatistics();
 
@@ -17694,30 +17765,28 @@ async function loadGMData() {
   }
 }
 
-// 2. Smart Search / Filter Real-time & Sinkronisasi Statistik
 function filterTable() {
-  const input = document.getElementById("searchInput").value.toUpperCase();
+  const inputEl = document.getElementById("searchInput");
+  const input = (inputEl ? inputEl.value : "").toUpperCase();
   const tbody = document.getElementById("gmTableBody");
   if (!tbody) return;
-  
+
   const tr = tbody.getElementsByTagName("tr");
-  
   for (let i = 0; i < tr.length; i++) {
-    let text = tr[i].textContent || tr[i].innerText;
+    const text = tr[i].textContent || tr[i].innerText || "";
     tr[i].style.display = text.toUpperCase().indexOf(input) > -1 ? "" : "none";
   }
-  
+
   updateStatistics();
 }
 
-// 3. Fungsi Penghitung Statistik Real-Time
 function updateStatistics() {
   const tbody = document.getElementById('gmTableBody');
   if (!tbody) return;
-  
+
   const rows = Array.from(tbody.getElementsByTagName('tr'));
   const visibleRows = rows.filter(row => row.style.display !== 'none');
-  
+
   let total = 0;
   let available = 0;
   let unavailable = 0;
@@ -17725,8 +17794,8 @@ function updateStatistics() {
   visibleRows.forEach(row => {
     if (row.querySelector('td') && !row.querySelector('.italic')) {
       total++;
-      let rowText = row.textContent.toUpperCase();
-      
+      const rowText = (row.textContent || "").toUpperCase();
+
       if (row.querySelector('.text-red-400') || rowText.includes('UNAVAILABLE_PERMANENTLY')) {
         unavailable++;
       } else if (rowText.includes('AVAILABLE')) {
@@ -17744,17 +17813,16 @@ function updateStatistics() {
   if (elUnavailable) elUnavailable.innerText = unavailable;
 }
 
-// 4. Tombol Import CSV: Pop-up Pilihan Cabang
 async function promptImportCSV() {
   const { value: branch } = await Swal.fire({
     title: '<span class="text-white font-bold">Pilih Cabang Import</span>',
-    text: 'Data lama pada cabang ini akan dihapus dan ditimpa file CSV baru sebagai master:',
+    text: 'Data lama pada cabang ini akan dihapus dan ditimpa file CSV baru:',
     input: 'select',
     inputOptions: {
-      'GM_KGD': 'CABANG KGD',
-      'GM_CDK': 'CABANG CDK',
-      'GM_PKP': 'CABANG PKP',
-      'GM_CPY': 'CABANG CPY'
+      'GM_KGD': 'CABANG KGD (GM_KGD)',
+      'GM_CDK': 'CABANG CDK (GM_CDK)',
+      'GM_PKP': 'CABANG PKP (GM_PKP)',
+      'GM_CPY': 'CABANG CPY (GM_CPY)'
     },
     inputPlaceholder: '-- Pilih Tabel Tujuan --',
     showCancelButton: true,
@@ -17780,64 +17848,145 @@ async function promptImportCSV() {
   }
 }
 
-// Helper Parser CSV Grab Merchant (Membersihkan baris instruksi & menyesuaikan header)
 function parseCSVToObjects(text) {
-  const lines = text.split(/\r?\n/);
+  const cleanText = String(text || '').replace(/^\uFEFF/, '');
+  const lines = cleanText.split(/\r?\n/);
   if (lines.length < 2) return [];
-  
-  // Cari baris header kolom asli (yang mengandung ItemID atau *ItemID)
+
   let headerRowIndex = 0;
-  for (let i = 0; i < Math.min(5, lines.length); i++) {
-    if (lines[i].includes('ItemID') || lines[i].includes('*ItemID')) {
+  for (let i = 0; i < Math.min(10, lines.length); i++) {
+    if (lines[i].includes('*ItemID') || lines[i].includes('ItemID')) {
       headerRowIndex = i;
       break;
     }
   }
 
-  const rawHeaders = lines[headerRowIndex].split(',').map(h => h.trim().replace(/^"*|"*$/g, ''));
-  let result = [];
-
-  for (let i = headerRowIndex + 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    
-    // Lewati baris teks instruksi Grab Merchant agar tidak ikut masuk sebagai data
-    if (lines[i].includes('[Jangan menghapus atau mengedit')) continue;
-    
+  const splitCSVLine = (line) => {
     const row = [];
     let inQuotes = false;
     let currentVal = '';
-    
-    for (let char of lines[i]) {
+
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
       if (char === '"') {
-        inQuotes = !inQuotes;
+        if (inQuotes && line[i + 1] === '"') {
+          currentVal += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
       } else if (char === ',' && !inQuotes) {
-        row.push(currentVal.trim().replace(/^"*|"*$/g, ''));
+        row.push(currentVal.trim());
         currentVal = '';
       } else {
         currentVal += char;
       }
     }
-    row.push(currentVal.trim().replace(/^"*|"*$/g, ''));
-    
+    row.push(currentVal.trim());
+    return row;
+  };
+
+  const rawHeaders = splitCSVLine(lines[headerRowIndex]).map(h => h.replace(/^"*|"*$/g, '').trim());
+  const result = [];
+
+  for (let i = headerRowIndex + 1; i < lines.length; i++) {
+    const lineStr = lines[i];
+    if (!lineStr || !lineStr.trim()) continue;
+    if (isGrabInstructionRow(lineStr)) continue;
+
+    const row = splitCSVLine(lineStr);
     const obj = {};
     let hasValue = false;
+
     rawHeaders.forEach((header, index) => {
       if (!header) return;
-      // Hilangkan tanda bintang (*) agar bersih menjadi nama kolom database (misal: ItemID)
-      let cleanHeader = header.replace(/^\*/, '');
-      let val = row[index] !== undefined ? row[index] : null;
-      if (val) hasValue = true;
-      obj[cleanHeader] = val;
+      const val = row[index] !== undefined && row[index] !== '' ? row[index] : null;
+      if (val !== null) hasValue = true;
+      obj[header] = val;
     });
 
-    if (hasValue) {
-      result.push(obj);
-    }
+    if (!hasValue) continue;
+    if (!isValidGMProductRow(obj)) continue;
+
+    obj['IS_UPDATED'] = null;
+    result.push(obj);
   }
+
   return result;
 }
 
-// 5. Proses File CSV: Hapus Data Lama & Ganti Baru ke Supabase
+async function validateStoreIDAgainstBranch(branchTable, parsedData) {
+  const csvStoreIds = Array.from(
+    new Set(
+      parsedData
+        .map(item => String(item.StoreID || '').trim())
+        .filter(val => val !== '')
+    )
+  );
+
+  if (csvStoreIds.length === 0) {
+    throw new Error("Kolom StoreID tidak ditemukan atau kosong pada file CSV.");
+  }
+
+  if (csvStoreIds.length > 1) {
+    throw new Error(`File CSV mengandung lebih dari satu StoreID (${csvStoreIds.join(', ')}). Satu file harus sesuai satu cabang.`);
+  }
+
+  const csvStoreId = csvStoreIds[0];
+
+  const { data: existingRows, error: fetchError } = await dbClient
+    .from(branchTable)
+    .select('StoreID')
+    .not('StoreID', 'is', null)
+    .limit(50);
+
+  if (fetchError) {
+    throw new Error(`Gagal memeriksa StoreID pada tabel ${branchTable}: ${fetchError.message}`);
+  }
+
+  const existingStoreIds = Array.from(
+    new Set(
+      (existingRows || [])
+        .map(r => String(r.StoreID || '').trim())
+        .filter(val => val !== '' && !val.toUpperCase().startsWith('IMPORTANT:'))
+    )
+  );
+
+  if (existingStoreIds.length > 0) {
+    if (existingStoreIds.length > 1 || existingStoreIds[0] !== csvStoreId) {
+      throw new Error(
+        `Import ditolak! StoreID pada CSV (${csvStoreId}) tidak sesuai dengan StoreID pada tabel ${branchTable} (${existingStoreIds.join(', ')}).`
+      );
+    }
+  }
+
+  return csvStoreId;
+}
+
+async function sanitizeRowsForTable(branchTable, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+
+  const { data: sampleRows, error } = await dbClient
+    .from(branchTable)
+    .select('*')
+    .limit(1);
+
+  if (error || !sampleRows || sampleRows.length === 0) {
+    return rows;
+  }
+
+  const allowedColumns = new Set(Object.keys(sampleRows[0]));
+  return rows.map(row => {
+    const cleanRow = {};
+    Object.keys(row).forEach(key => {
+      if (allowedColumns.has(key)) {
+        cleanRow[key] = row[key];
+      }
+    });
+    return cleanRow;
+  });
+}
+
 function processFileSelected(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -17849,10 +17998,10 @@ function processFileSelected(event) {
   const reader = new FileReader();
   reader.onload = async function(e) {
     const csvText = e.target.result;
-    
+
     Swal.fire({
-      title: 'Mengganti Data Master...',
-      text: `Menghapus data lama & mengunggah file baru ke ${targetBranch}`,
+      title: 'Mengganti Data Tabel...',
+      text: `Memvalidasi StoreID & me-replace isi tabel ${targetBranch}`,
       background: '#1a1d23',
       color: '#fff',
       allowOutsideClick: false,
@@ -17861,51 +18010,56 @@ function processFileSelected(event) {
 
     try {
       const parsedData = parseCSVToObjects(csvText);
-      if (parsedData.length === 0) throw new Error("File CSV kosong atau format header kolom tidak valid.");
+      if (parsedData.length === 0) {
+        throw new Error("File CSV kosong atau header kolom (*ItemID/*ItemName) tidak ditemukan.");
+      }
 
-      // LANGKAH 1: Hapus seluruh data lama pada tabel cabang tujuan
+      const verifiedStoreId = await validateStoreIDAgainstBranch(targetBranch, parsedData);
+      const sanitizedData = await sanitizeRowsForTable(targetBranch, parsedData);
+      if (sanitizedData.length === 0) {
+        throw new Error("Tidak ada kolom CSV yang cocok dengan struktur kolom tabel di Supabase.");
+      }
+
       const { error: deleteError } = await dbClient
         .from(targetBranch)
         .delete()
-        .neq('id', 0); // Menghapus semua baris record yang ada di tabel
+        .eq('StoreID', verifiedStoreId);
 
       if (deleteError) throw new Error(`Gagal menghapus data lama: ${deleteError.message}`);
 
-      // LANGKAH 2: Masukkan data baru secara bertahap (batch 500 baris)
       const batchSize = 500;
-      for (let i = 0; i < parsedData.length; i += batchSize) {
-        const batch = parsedData.slice(i, i + batchSize);
+      for (let i = 0; i < sanitizedData.length; i += batchSize) {
+        const batch = sanitizedData.slice(i, i + batchSize);
         const { error: insertError } = await dbClient
           .from(targetBranch)
           .insert(batch);
-          
+
         if (insertError) throw new Error(`Gagal memasukkan data baru: ${insertError.message}`);
       }
 
-      // LANGKAH 3: Catat log aktivitas ke LOG_GM
       try {
         await dbClient.from('LOG_GM').insert([{
           username: currentActiveUser,
           action: 'IMPORT_REPLACE_CSV',
-          details: `Replace total tabel ${targetBranch} dengan ${parsedData.length} item master baru (${file.name})`
+          details: `Replace penuh tabel ${targetBranch} (StoreID: ${verifiedStoreId}) dengan ${sanitizedData.length} item baru (${file.name})`
         }]);
       } catch (logErr) {
-        console.warn("Gagal menulis log:", logErr);
+        console.warn("Gagal mencatat log:", logErr);
       }
 
       Swal.fire({
         icon: 'success',
-        title: 'Master Berhasil Diganti!',
-        text: `${parsedData.length} baris data baru berhasil menggantikan seluruh data lama di ${targetBranch}.`,
+        title: 'Import & Timpa Berhasil!',
+        text: `${sanitizedData.length} baris data baru (StoreID: ${verifiedStoreId}) berhasil menggantikan data lama di ${targetBranch}.`,
         background: '#1a1d23',
         color: '#fff',
         confirmButtonColor: '#0891b2',
         timer: 3000
       });
-      
-      document.getElementById('csvMasterInput').value = '';
-      
-      // Otomatis arahkan tampilan ke cabang yang baru di-import dan muat ulang tabel
+
+      const fileInputEl = document.getElementById('csvMasterInput');
+      if (fileInputEl) fileInputEl.value = '';
+
       const branchSelectEl = document.getElementById('branchSelect');
       if (branchSelectEl) branchSelectEl.value = targetBranch;
       loadGMData();
@@ -17914,18 +18068,20 @@ function processFileSelected(event) {
       console.error("Error Import CSV:", err);
       Swal.fire({
         icon: 'error',
-        title: 'Gagal Mengunggah',
+        title: 'Import Ditolak / Gagal',
         text: err.message,
         background: '#1a1d23',
         color: '#fff',
         confirmButtonColor: '#e11d48'
       });
-      document.getElementById('csvMasterInput').value = '';
+      const fileInputEl = document.getElementById('csvMasterInput');
+      if (fileInputEl) fileInputEl.value = '';
     }
   };
+
   reader.readAsText(file);
 }
-// 6. Tombol Sinkronkan Stock (.xlsx) - Pilihan Cabang
+
 async function promptSyncExcel() {
   const { value: branch } = await Swal.fire({
     title: '<span class="text-white font-bold">Sinkronkan Stock Cabang</span>',
@@ -17937,7 +18093,7 @@ async function promptSyncExcel() {
       'GM_PKP': 'CABANG PKP',
       'GM_CPY': 'CABANG CPY'
     },
-    inputPlaceholder: '-- Pilih Tabel Tujuan --',
+    inputPlaceholder: '-- Pilih Cabang Tujuan --',
     showCancelButton: true,
     background: '#1a1d23',
     color: '#ffffff',
@@ -17961,65 +18117,200 @@ async function promptSyncExcel() {
   }
 }
 
-// 7. Proses File Excel (.xlsx) Langsung di Browser & Update Supabase
+// Helper penentu status dari Qty:
+// Qty kosong -> null (tidak mengubah status)
+// Qty >= 2 -> "AVAILABLE"
+// Qty < 2 (termasuk <= 2 dan nilai minus) -> "UNAVAILABLE_PERMANENTLY"
+function resolveAvailableStatusFromQty(qtyValue) {
+  const cleaned = String(qtyValue ?? '').trim();
+  if (cleaned === '') return null;
+
+  const numQty = Number(cleaned.replace(/[^0-9.-]+/g, ''));
+  if (!Number.isFinite(numQty)) return null;
+
+  return numQty >= 2 ? 'AVAILABLE' : 'UNAVAILABLE_PERMANENTLY';
+}
+
+// 7. Proses File Excel (.xlsx): Acuan Seleksi "BarcodeNumber"
+// - Qty boleh kosong atau terisi (termasuk minus); jika kosong tidak mengubah status
+// - Harga boleh kosong atau terisi; jika kosong atau 0 tidak mengubah harga yang sudah ada
 function processExcelSync(event) {
   const file = event.target.files[0];
   if (!file) return;
 
   const nameEl = document.getElementById('navUserName');
   const roleEl = document.getElementById('navUserRole');
-  const currentActiveUser = (nameEl && roleEl) ? `${nameEl.innerText.trim()} - ${roleEl.innerText.trim()}` : "Admin";
+  const currentActiveUser = (nameEl && roleEl)
+    ? `${nameEl.innerText.trim()} - ${roleEl.innerText.trim()}`
+    : "Admin";
 
   const reader = new FileReader();
   reader.onload = async function(e) {
     try {
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, { type: 'array', cellText: true, raw: false });
-      
+
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
       const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: "" });
 
-      if (!jsonData || jsonData.length === 0) {
-        throw new Error("File Excel kosong atau format tidak valid.");
+      if (!jsonData || jsonData.length < 2) {
+        throw new Error("File Excel kosong atau tidak memiliki baris data.");
       }
 
       Swal.fire({
         title: 'Menyinkronkan Stock...',
-        text: `Memproses data ke ${targetSyncBranch}`,
+        text: `Memproses BarcodeNumber, Qty & Harga ke ${targetSyncBranch}`,
         background: '#1a1d23',
         color: '#fff',
         allowOutsideClick: false,
         didOpen: () => { Swal.showLoading(); }
       });
 
-      const headers = jsonData[0];
-      const rows = jsonData.slice(1);
+      const { data: existingRows, error: fetchErr } = await dbClient
+        .from(targetSyncBranch)
+        .select('*');
 
-      for (let r of rows) {
-        let itemObj = {};
-        headers.forEach((h, idx) => {
-          if (h) {
-            let cleanHeader = h.replace(/^\*/, '');
-            itemObj[cleanHeader] = r[idx] !== undefined ? r[idx] : "";
-          }
-        });
+      if (fetchErr) {
+        throw new Error(`Gagal membaca tabel ${targetSyncBranch}: ${fetchErr.message}`);
+      }
 
-        let itemIdKey = Object.keys(itemObj).find(k => k.includes('ItemID'));
-        if (itemIdKey && itemObj[itemIdKey]) {
-          await dbClient
-            .from(targetSyncBranch)
-            .update(itemObj)
-            .eq(itemIdKey, itemObj[itemIdKey]);
+      if (!existingRows || existingRows.length === 0) {
+        throw new Error(`Tabel ${targetSyncBranch} masih kosong. Silakan lakukan Import Master CSV terlebih dahulu.`);
+      }
+
+      const allowedColumns = new Set(Object.keys(existingRows[0]));
+      const barcodeColumn = allowedColumns.has('BarcodeNumber') ? 'BarcodeNumber' : null;
+      const priceColumn = allowedColumns.has('*Price')
+        ? '*Price'
+        : (allowedColumns.has('Price') ? 'Price' : null);
+      const statusColumn = allowedColumns.has('*AvailableStatus')
+        ? '*AvailableStatus'
+        : (allowedColumns.has('AvailableStatus') ? 'AvailableStatus' : null);
+
+      if (!barcodeColumn) {
+        throw new Error(`Kolom 'BarcodeNumber' tidak ditemukan pada tabel ${targetSyncBranch}.`);
+      }
+
+      const existingByBarcode = new Map();
+      existingRows.forEach(row => {
+        const bc = String(row[barcodeColumn] ?? '').trim();
+        if (bc && !existingByBarcode.has(bc)) {
+          existingByBarcode.set(bc, row);
+        }
+      });
+
+      let headerRowIndex = 0;
+      for (let i = 0; i < Math.min(8, jsonData.length); i++) {
+        const upperCells = (jsonData[i] || []).map(c => String(c || '').trim().toUpperCase());
+        if (
+          upperCells.includes('BARCODE') ||
+          upperCells.includes('BARCODENUMBER') ||
+          upperCells.includes('QTY') ||
+          upperCells.includes('HARGA')
+        ) {
+          headerRowIndex = i;
+          break;
         }
       }
 
-      // Catat log aktivitas sinkronisasi ke tabel LOG_GM
+      const headers = (jsonData[headerRowIndex] || []).map(h => String(h || '').trim());
+      const rows = jsonData.slice(headerRowIndex + 1);
+
+      const getColIndex = (names) => {
+        const upperTargets = names.map(n => n.toUpperCase());
+        return headers.findIndex(h => upperTargets.includes(h.toUpperCase()));
+      };
+
+      const idxBarcode = getColIndex(['Barcode', 'BarcodeNumber', '*BarcodeNumber', 'Kode Barcode']);
+      const idxQty = getColIndex(['Qty', 'Stock', 'Stok', 'Jumlah', '*Qty']);
+      const idxHarga = getColIndex(['Harga', 'Price', '*Price', 'Harga Jual']);
+
+      if (idxBarcode === -1) {
+        throw new Error("Kolom 'Barcode' atau 'BarcodeNumber' tidak ditemukan pada file Excel.");
+      }
+
+      const updatesToApply = [];
+
+      for (const r of rows) {
+        if (!Array.isArray(r) || r.every(cell => String(cell ?? '').trim() === '')) continue;
+
+        const excelBarcode = String(r[idxBarcode] ?? '').trim();
+        if (!excelBarcode) continue;
+
+        const matchedRow = existingByBarcode.get(excelBarcode);
+        if (!matchedRow) continue;
+
+        const barcodeKeyVal = String(matchedRow[barcodeColumn] ?? '').trim();
+        if (!barcodeKeyVal) continue;
+
+        const excelQtyRaw = idxQty !== -1 ? String(r[idxQty] ?? '').trim() : '';
+        const excelHargaRaw = idxHarga !== -1 ? String(r[idxHarga] ?? '').trim() : '';
+
+        const payload = {};
+        let hasChange = false;
+
+        // 1. Qty (boleh kosong; jika terisi dan mengubah status maka update)
+        if (excelQtyRaw !== '' && statusColumn) {
+          const nextStatus = resolveAvailableStatusFromQty(excelQtyRaw);
+          const prevStatus = String(matchedRow[statusColumn] ?? '').trim().toUpperCase();
+          if (nextStatus && nextStatus !== prevStatus) {
+            payload[statusColumn] = nextStatus;
+            hasChange = true;
+          }
+        }
+
+        // 2. Harga (boleh kosong atau 0; jika kosong/0 tidak mengubah data lama)
+        if (excelHargaRaw !== '' && priceColumn) {
+          const cleanHarga = excelHargaRaw.replace(/[^0-9.-]+/g, '');
+          const numHarga = Number(cleanHarga);
+          if (cleanHarga !== '' && Number.isFinite(numHarga) && numHarga > 0) {
+            const nextHarga = String(numHarga);
+            const prevHarga = String(matchedRow[priceColumn] ?? '').trim();
+            if (nextHarga !== prevHarga) {
+              payload[priceColumn] = nextHarga;
+              hasChange = true;
+            }
+          }
+        }
+
+        if (hasChange) {
+          if (allowedColumns.has('IS_UPDATED')) {
+            payload['IS_UPDATED'] = 'UPDATED';
+          }
+          updatesToApply.push({ barcodeKeyVal, payload });
+        }
+      }
+
+      if (updatesToApply.length === 0) {
+        throw new Error("Tidak ada data yang cocok atau memiliki perubahan untuk disinkronkan.");
+      }
+
+      const concurrency = 25;
+      let updatedCount = 0;
+
+      for (let i = 0; i < updatesToApply.length; i += concurrency) {
+        const chunk = updatesToApply.slice(i, i + concurrency);
+        await Promise.all(
+          chunk.map(async ({ barcodeKeyVal, payload }) => {
+            const { error: updErr } = await dbClient
+              .from(targetSyncBranch)
+              .update(payload)
+              .eq(barcodeColumn, barcodeKeyVal);
+
+            if (updErr) {
+              throw new Error(`Gagal update BarcodeNumber ${barcodeKeyVal}: ${updErr.message}`);
+            }
+          })
+        );
+        updatedCount += chunk.length;
+      }
+
       try {
         await dbClient.from('LOG_GM').insert([{
           username: currentActiveUser,
           action: 'SYNC_EXCEL',
-          details: `Sinkronisasi stok berhasil untuk ${targetSyncBranch}`
+          details: `Sinkronisasi Excel ke ${targetSyncBranch} berdasarkan BarcodeNumber (${updatedCount} item diupdate)`
         }]);
       } catch (logErr) {
         console.warn("Gagal menulis log:", logErr);
@@ -18028,28 +18319,241 @@ function processExcelSync(event) {
       Swal.fire({
         icon: 'success',
         title: 'Sinkronisasi Berhasil!',
-        text: `Stock untuk ${targetSyncBranch} berhasil diperbarui oleh ${currentActiveUser}.`,
+        text: `${updatedCount} item (acuan BarcodeNumber) untuk ${targetSyncBranch} berhasil diperbarui oleh ${currentActiveUser}.`,
         background: '#1a1d23',
         color: '#fff',
         confirmButtonColor: '#d97706',
         timer: 3000
       });
-      
-      document.getElementById('excelSyncInput').value = '';
+
+      const excelInputEl = document.getElementById('excelSyncInput');
+      if (excelInputEl) excelInputEl.value = '';
+
+      const branchSelectEl = document.getElementById('branchSelect');
+      if (branchSelectEl) branchSelectEl.value = targetSyncBranch;
       loadGMData();
 
     } catch (error) {
+      console.error("Error Sync Excel:", error);
       Swal.fire({
         icon: 'error',
-        title: 'Gagal Menyinkronkan',
+        title: 'Gagal Sinkronisasi',
         text: error.message,
         background: '#1a1d23',
-        color: '#fff'
+        color: '#fff',
+        confirmButtonColor: '#e11d48'
       });
-      document.getElementById('excelSyncInput').value = '';
+      const excelInputEl = document.getElementById('excelSyncInput');
+      if (excelInputEl) excelInputEl.value = '';
     }
   };
   reader.readAsArrayBuffer(file);
+}
+
+async function promptDownloadCSV() {
+  const { value: branch } = await Swal.fire({
+    title: '<span class="text-white font-bold">Download CSV Cabang</span>',
+    text: 'Pilih tabel cabang mana yang ingin Anda unduh:',
+    input: 'select',
+    inputOptions: {
+      'GM_KGD': 'CABANG KGD (GM_KGD)',
+      'GM_CDK': 'CABANG CDK (GM_CDK)',
+      'GM_PKP': 'CABANG PKP (GM_PKP)',
+      'GM_CPY': 'CABANG CPY (GM_CPY)'
+    },
+    inputPlaceholder: '-- Pilih Tabel --',
+    showCancelButton: true,
+    background: '#1a1d23',
+    color: '#ffffff',
+    confirmButtonColor: '#059669',
+    cancelButtonColor: '#374151',
+    confirmButtonText: 'Lanjut',
+    cancelButtonText: 'Batal',
+    inputAttributes: {
+      style: 'background-color: #0f1115; color: #ffffff; border: 1px solid rgba(255,255,255,0.2); padding: 10px; border-radius: 8px;'
+    },
+    customClass: {
+      popup: 'border border-white/10 shadow-2xl rounded-2xl',
+      input: 'custom-swal-select'
+    }
+  });
+
+  if (!branch) return;
+
+  const { value: modeDownload } = await Swal.fire({
+    title: '<span class="text-white font-bold">Pilih Metode Download</span>',
+    text: `Cabang terpilih: ${branch}. Apa yang ingin Anda unduh?`,
+    input: 'select',
+    inputOptions: {
+      'ALL': '📦 Unduh Semua Data (Full)',
+      'UPDATED': '⚡ Hanya Baris yang Di-update saja (UPDATED)'
+    },
+    inputPlaceholder: '-- Pilih Metode --',
+    showCancelButton: true,
+    background: '#1a1d23',
+    color: '#ffffff',
+    confirmButtonColor: '#0891b2',
+    cancelButtonColor: '#374151',
+    confirmButtonText: 'Download CSV',
+    cancelButtonText: 'Kembali',
+    inputAttributes: {
+      style: 'background-color: #0f1115; color: #ffffff; border: 1px solid rgba(255,255,255,0.2); padding: 10px; border-radius: 8px;'
+    },
+    customClass: {
+      popup: 'border border-white/10 shadow-2xl rounded-2xl',
+      input: 'custom-swal-select'
+    }
+  });
+
+  if (!modeDownload) return;
+
+  Swal.fire({
+    title: 'Menyiapkan Data...',
+    text: `Mengambil data dari ${branch} (${modeDownload === 'UPDATED' ? 'Filter Baris Ter-update' : 'Semua Data'})`,
+    background: '#1a1d23',
+    color: '#fff',
+    allowOutsideClick: false,
+    didOpen: () => { Swal.showLoading(); }
+  });
+
+  try {
+    const { data, error } = await dbClient
+      .from(branch)
+      .select('*');
+
+    Swal.close();
+
+    if (error) throw error;
+
+    const validRows = (data || []).filter(item => isValidGMProductRow(item));
+
+    if (validRows.length === 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Data Kosong',
+        text: 'Tidak ada data ditemukan pada tabel tersebut.',
+        background: '#1a1d23',
+        color: '#fff'
+      });
+      return;
+    }
+
+    let rowsToProcess = validRows;
+
+    if (modeDownload === 'UPDATED') {
+      rowsToProcess = validRows.filter(item => {
+        const valFlag = item.IS_UPDATED !== undefined && item.IS_UPDATED !== null
+          ? String(item.IS_UPDATED).trim().toUpperCase()
+          : "";
+        return valFlag === "UPDATED";
+      });
+
+      if (rowsToProcess.length === 0) {
+        Swal.fire({
+          icon: 'info',
+          title: 'NIHIL PERUBAHAN',
+          text: 'Tidak ada baris data dengan status UPDATED saat ini.',
+          background: '#1a1d23',
+          color: '#fff'
+        });
+        return;
+      }
+    }
+
+    const rawKeys = Object.keys(validRows[0]).filter(k => k.toUpperCase() !== 'IS_UPDATED');
+    const cleanHeaders = [
+      ...PREFERRED_GM_COLUMNS.filter(col => rawKeys.includes(col)),
+      ...rawKeys.filter(col => !PREFERRED_GM_COLUMNS.includes(col))
+    ];
+
+    const csvContent = [];
+    csvContent.push(cleanHeaders.join(","));
+
+    const instruksiGrab = "[Jangan menghapus atau mengedit baris pertama dan kedua]ID Hidangan";
+    const dummyRow2 = cleanHeaders.map((_, index) => index === 0 ? `"${instruksiGrab}"` : '""');
+    csvContent.push(dummyRow2.join(","));
+
+    rowsToProcess.forEach(item => {
+      const line = cleanHeaders.map(col => {
+        const val = item[col] !== null && item[col] !== undefined ? String(item[col]) : '';
+        return `"${val.replace(/"/g, '""')}"`;
+      }).join(",");
+      csvContent.push(line);
+    });
+
+    const blob = new Blob([csvContent.join("\n")], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.setAttribute("href", url);
+    a.setAttribute("download", `Data_Stok_${branch}_${modeDownload === 'UPDATED' ? 'Updated_Only' : 'Full'}.csv`);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Berhasil Diunduh!',
+      text: `File CSV berhasil disimpan.\nTotal SKU/Baris yang diunduh: ${rowsToProcess.length} baris (Kolom keterangan update disembunyikan).`,
+      background: '#1a1d23',
+      color: '#fff',
+      confirmButtonColor: '#059669'
+    });
+
+  } catch (err) {
+    console.error("Error Download CSV:", err);
+    Swal.fire({
+      icon: 'error',
+      title: 'Gagal Mengunduh',
+      text: err.message,
+      background: '#1a1d23',
+      color: '#fff'
+    });
+  }
+}
+
+function sortTable(colIndex) {
+  const tbody = document.getElementById('gmTableBody');
+  if (!tbody) return;
+  const rows = Array.from(tbody.getElementsByTagName('tr'));
+
+  if (rows.length === 0 || rows[0].querySelector('.italic')) return;
+
+  if (gmSortDirection[colIndex] === undefined) {
+    gmSortDirection[colIndex] = true;
+  } else {
+    gmSortDirection[colIndex] = !gmSortDirection[colIndex];
+  }
+
+  const ascending = gmSortDirection[colIndex];
+
+  rows.sort((rowA, rowB) => {
+    const cellA = rowA.getElementsByTagName('td')[colIndex];
+    const cellB = rowB.getElementsByTagName('td')[colIndex];
+
+    if (!cellA || !cellB) return 0;
+
+    const valA = cellA.textContent.trim();
+    const valB = cellB.textContent.trim();
+
+    const numA = Number(valA.replace(/[^0-9.-]+/g, ""));
+    const numB = Number(valB.replace(/[^0-9.-]+/g, ""));
+
+    const isNumeric = !isNaN(numA) && !isNaN(numB) && valA !== "" && valB !== "";
+
+    if (isNumeric) {
+      return ascending ? numA - numB : numB - numA;
+    } else {
+      return ascending
+        ? valA.localeCompare(valB, 'id', { numeric: true })
+        : valB.localeCompare(valA, 'id', { numeric: true });
+    }
+  });
+
+  tbody.innerHTML = "";
+  rows.forEach(row => tbody.appendChild(row));
+
+  updateStatistics();
 }
   </script>
 </body>
