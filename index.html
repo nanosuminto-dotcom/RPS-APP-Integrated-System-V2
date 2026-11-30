@@ -4103,10 +4103,6 @@ body.light-mode .modal-box table td {
           <span>📤</span> <span>Export</span>
         </button>
 
-        <button onclick="promptNewItem()" class="bg-purple-600 hover:bg-purple-500 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition shadow flex items-center gap-1 h-[32px] flex-1 min-w-[75px] justify-center">
-          <span>✨</span> <span>New</span>
-        </button>
-
         <button onclick="showLogActivity()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition shadow flex items-center gap-1 h-[32px] flex-1 min-w-[75px] justify-center">
           <span>📜</span> <span>Log</span>
         </button>
@@ -17616,6 +17612,34 @@ const PREFERRED_GM_COLUMNS = [
   'StoreID'
 ];
 
+// Helper format waktu sesuai pola pada tabel LOG_GM (DD/MM/YYYY HH:mm:ss)
+function formatGMLogTime(dateObj = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const dd = pad(dateObj.getDate());
+  const mm = pad(dateObj.getMonth() + 1);
+  const yyyy = dateObj.getFullYear();
+  const hh = pad(dateObj.getHours());
+  const min = pad(dateObj.getMinutes());
+  const ss = pad(dateObj.getSeconds());
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`;
+}
+
+// Helper tulis log ke tabel LOG_GM di Supabase sesuai kolom asli
+async function writeGMLog({ cabang, aksi, keterangan, user }) {
+  const payload = {
+    Waktu: formatGMLogTime(new Date()),
+    Cabang: cabang || '-',
+    Aksi: aksi || '-',
+    Keterangan: keterangan || '-',
+    User: user || 'Admin'
+  };
+
+  const { error } = await dbClient.from('LOG_GM').insert([payload]);
+  if (error) {
+    console.warn("Gagal menulis ke LOG_GM:", error.message);
+  }
+}
+
 function isGrabInstructionRow(objOrText) {
   const raw = typeof objOrText === 'string'
     ? objOrText
@@ -18037,15 +18061,12 @@ function processFileSelected(event) {
         if (insertError) throw new Error(`Gagal memasukkan data baru: ${insertError.message}`);
       }
 
-      try {
-        await dbClient.from('LOG_GM').insert([{
-          username: currentActiveUser,
-          action: 'IMPORT_REPLACE_CSV',
-          details: `Replace penuh tabel ${targetBranch} (StoreID: ${verifiedStoreId}) dengan ${sanitizedData.length} item baru (${file.name})`
-        }]);
-      } catch (logErr) {
-        console.warn("Gagal mencatat log:", logErr);
-      }
+      await writeGMLog({
+        cabang: targetBranch,
+        aksi: 'IMPORT_REPLACE_CSV',
+        keterangan: `Replace penuh tabel ${targetBranch} (StoreID: ${verifiedStoreId}) dengan ${sanitizedData.length} item baru (${file.name})`,
+        user: currentActiveUser
+      });
 
       Swal.fire({
         icon: 'success',
@@ -18117,10 +18138,6 @@ async function promptSyncExcel() {
   }
 }
 
-// Helper penentu status dari Qty:
-// Qty kosong -> null (tidak mengubah status)
-// Qty >= 2 -> "AVAILABLE"
-// Qty < 2 (termasuk <= 2 dan nilai minus) -> "UNAVAILABLE_PERMANENTLY"
 function resolveAvailableStatusFromQty(qtyValue) {
   const cleaned = String(qtyValue ?? '').trim();
   if (cleaned === '') return null;
@@ -18131,9 +18148,6 @@ function resolveAvailableStatusFromQty(qtyValue) {
   return numQty >= 2 ? 'AVAILABLE' : 'UNAVAILABLE_PERMANENTLY';
 }
 
-// 7. Proses File Excel (.xlsx): Acuan Seleksi "BarcodeNumber"
-// - Qty boleh kosong atau terisi (termasuk minus); jika kosong tidak mengubah status
-// - Harga boleh kosong atau terisi; jika kosong atau 0 tidak mengubah harga yang sudah ada
 function processExcelSync(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -18250,7 +18264,6 @@ function processExcelSync(event) {
         const payload = {};
         let hasChange = false;
 
-        // 1. Qty (boleh kosong; jika terisi dan mengubah status maka update)
         if (excelQtyRaw !== '' && statusColumn) {
           const nextStatus = resolveAvailableStatusFromQty(excelQtyRaw);
           const prevStatus = String(matchedRow[statusColumn] ?? '').trim().toUpperCase();
@@ -18260,7 +18273,6 @@ function processExcelSync(event) {
           }
         }
 
-        // 2. Harga (boleh kosong atau 0; jika kosong/0 tidak mengubah data lama)
         if (excelHargaRaw !== '' && priceColumn) {
           const cleanHarga = excelHargaRaw.replace(/[^0-9.-]+/g, '');
           const numHarga = Number(cleanHarga);
@@ -18306,15 +18318,12 @@ function processExcelSync(event) {
         updatedCount += chunk.length;
       }
 
-      try {
-        await dbClient.from('LOG_GM').insert([{
-          username: currentActiveUser,
-          action: 'SYNC_EXCEL',
-          details: `Sinkronisasi Excel ke ${targetSyncBranch} berdasarkan BarcodeNumber (${updatedCount} item diupdate)`
-        }]);
-      } catch (logErr) {
-        console.warn("Gagal menulis log:", logErr);
-      }
+      await writeGMLog({
+        cabang: targetSyncBranch,
+        aksi: 'SYNC_EXCEL',
+        keterangan: `Sinkronisasi berhasil: ${updatedCount} SKU update (acuan BarcodeNumber) dari ${file.name}`,
+        user: currentActiveUser
+      });
 
       Swal.fire({
         icon: 'success',
@@ -18348,6 +18357,102 @@ function processExcelSync(event) {
     }
   };
   reader.readAsArrayBuffer(file);
+}
+
+// Tampilkan Modal Log Aktivitas dari Tabel LOG_GM di Supabase
+function showLogActivity() {
+  Swal.fire({
+    title: '<span class="text-sm font-bold">Log Aktivitas Terakhir</span>',
+    html: '<div id="logContainer" class="text-left text-xs"><div class="animate-pulse text-cyan-400 py-2">Memuat data log...</div></div>',
+    width: '680px',
+    background: '#1a1d23',
+    color: '#fff',
+    confirmButtonColor: '#4f46e5',
+    confirmButtonText: 'Tutup',
+    didOpen: async () => {
+      const container = document.getElementById('logContainer');
+      if (!container) return;
+
+      try {
+        const { data: logs, error } = await dbClient
+          .from('LOG_GM')
+          .select('*')
+          .limit(50);
+
+        if (error) throw error;
+
+        if (!logs || logs.length === 0) {
+          container.innerHTML = '<p class="text-gray-400 italic text-center py-3">Belum ada data log.</p>';
+          return;
+        }
+
+        // Urutkan log terbaru di atas (mendukung format DD/MM/YYYY HH:mm:ss maupun ISO)
+        const parseLogDate = (val) => {
+          if (!val) return 0;
+          const str = String(val).trim();
+          const m = str.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+          if (m) {
+            return new Date(
+              Number(m[3]),
+              Number(m[2]) - 1,
+              Number(m[1]),
+              Number(m[4] || 0),
+              Number(m[5] || 0),
+              Number(m[6] || 0)
+            ).getTime();
+          }
+          const t = Date.parse(str);
+          return Number.isNaN(t) ? 0 : t;
+        };
+
+        const sortedLogs = [...logs].sort((a, b) => {
+          const timeDiff = parseLogDate(b.Waktu || b.waktu) - parseLogDate(a.Waktu || a.waktu);
+          if (timeDiff !== 0) return timeDiff;
+          return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+
+        let tableHtml = `
+          <div class="max-h-[340px] overflow-y-auto rounded-lg border border-white/10">
+            <table class="w-full border-collapse text-[11px] text-white text-left">
+              <thead class="bg-white/10 text-cyan-400 sticky top-0">
+                <tr>
+                  <th class="p-2 whitespace-nowrap">Waktu</th>
+                  <th class="p-2 whitespace-nowrap">Cabang</th>
+                  <th class="p-2 whitespace-nowrap">Aksi</th>
+                  <th class="p-2">Keterangan</th>
+                  <th class="p-2 whitespace-nowrap">User</th>
+                </tr>
+              </thead>
+              <tbody>`;
+
+        sortedLogs.forEach(row => {
+          if (!row) return;
+
+          const waktu = row.Waktu || row.waktu || '-';
+          const cabang = row.Cabang || row.cabang || '-';
+          const aksi = row.Aksi || row.aksi || '-';
+          const keterangan = row.Keterangan || row.keterangan || '-';
+          const user = row.User || row.user || 'Admin';
+
+          tableHtml += `
+            <tr class="border-t border-white/5 hover:bg-white/5">
+              <td class="p-2 whitespace-nowrap text-gray-300">${waktu}</td>
+              <td class="p-2 whitespace-nowrap">${cabang}</td>
+              <td class="p-2 whitespace-nowrap text-amber-400 font-semibold">${aksi}</td>
+              <td class="p-2 text-slate-200">${keterangan}</td>
+              <td class="p-2 whitespace-nowrap font-bold text-emerald-400">${user}</td>
+            </tr>`;
+        });
+
+        tableHtml += '</tbody></table></div>';
+        container.innerHTML = tableHtml;
+
+      } catch (err) {
+        console.error("Gagal memuat log:", err);
+        container.innerHTML = `<p class="text-rose-400 italic text-center py-2">Gagal memuat log: ${err.message}</p>`;
+      }
+    }
+  });
 }
 
 async function promptDownloadCSV() {
