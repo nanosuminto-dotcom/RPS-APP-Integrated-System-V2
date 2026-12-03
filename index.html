@@ -18846,6 +18846,386 @@ function sortTable(colIndex) {
 
   updateStatistics();
 }
+// =========================================================================
+// MODUL ANALISA PEMBELIAN (CABANG & SUPPLIER) - SUPABASE (TABEL: Data_Beli)
+// Acuan rentang tanggal: kolom "tglinvbeli"
+// =========================================================================
+
+let currentSuppLimit = 10; // Default Top 10
+let masterSupplierRows = []; // Menyimpan data hasil fetch untuk filter lokal
+let currentSuppTotals = null; // Menyimpan total global
+
+function normalizeSuppLimit(limit) {
+  if (limit === undefined || limit === null || limit === '') return 10;
+  const str = String(limit).trim().toUpperCase();
+  return str === 'ALL' ? 'ALL' : (Number(str) || 10);
+}
+
+function normalizeDateYMD(val) {
+  if (!val) return '';
+  return String(val).trim().slice(0, 10);
+}
+
+// Helper: Ambil seluruh data dari Data_Beli berdasarkan rentang "tglinvbeli"
+async function fetchAllDataBeliByRange(startDate, endDate) {
+  const startClean = normalizeDateYMD(startDate);
+  const endClean = normalizeDateYMD(endDate);
+  const pageSize = 1000;
+  let from = 0;
+  let allRows = [];
+
+  while (true) {
+    const { data, error } = await dbClient
+      .from('Data_Beli')
+      .select('invbeli, ID_Cabang, kodesupp, namasupp, nombeli, tglinvbeli, tgljt')
+      .gte('tglinvbeli', startClean)
+      .lte('tglinvbeli', endClean)
+      .order('tglinvbeli', { ascending: true })
+      .order('invbeli', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return allRows;
+}
+
+// =========================================================================
+// 1. ANALISA PERBANDINGAN PEMBELIAN PER CABANG (SUPABASE)
+// =========================================================================
+async function runBranchPurchaseAnalysis() {
+  const baseStart = normalizeDateYMD(document.getElementById('branchBaseStart')?.value);
+  const baseEnd = normalizeDateYMD(document.getElementById('branchBaseEnd')?.value);
+  const compStart = normalizeDateYMD(document.getElementById('branchCompStart')?.value);
+  const compEnd = normalizeDateYMD(document.getElementById('branchCompEnd')?.value);
+
+  const tbody = document.getElementById('branchResult');
+  const tfoot = document.getElementById('branchFooter');
+
+  if (!baseStart || !baseEnd) {
+    if (typeof Swal !== 'undefined') {
+      Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Rentang Pembelian Baru (A) wajib diisi lengkap!' });
+    } else {
+      alert('Rentang Pembelian Baru (A) wajib diisi lengkap!');
+    }
+    return;
+  }
+
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-cyan-400 animate-pulse">Memuat data pembelian cabang dari Supabase...</td></tr>`;
+  }
+  if (tfoot) tfoot.innerHTML = '';
+
+  try {
+    const hasComp = Boolean(compStart && compEnd);
+    const [baseRecords, compRecords] = await Promise.all([
+      fetchAllDataBeliByRange(baseStart, baseEnd),
+      hasComp ? fetchAllDataBeliByRange(compStart, compEnd) : Promise.resolve([])
+    ]);
+
+    const branchMap = {};
+
+    baseRecords.forEach(row => {
+      const branch = String(row.ID_Cabang || 'LAINNYA').trim().toUpperCase();
+      if (!branchMap[branch]) branchMap[branch] = { branch, valBase: 0, valComp: 0 };
+      branchMap[branch].valBase += Number(row.nombeli || 0);
+    });
+
+    compRecords.forEach(row => {
+      const branch = String(row.ID_Cabang || 'LAINNYA').trim().toUpperCase();
+      if (!branchMap[branch]) branchMap[branch] = { branch, valBase: 0, valComp: 0 };
+      branchMap[branch].valComp += Number(row.nombeli || 0);
+    });
+
+    const rows = Object.values(branchMap).sort((a, b) => b.valBase - a.valBase);
+
+    if (!tbody || !tfoot) return;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-white/40 italic">Tidak ada data pembelian pada rentang tanggal tersebut.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = '';
+    let totalBase = 0;
+    let totalComp = 0;
+
+    rows.forEach(r => {
+      totalBase += r.valBase;
+      totalComp += r.valComp;
+
+      const gap = r.valBase - r.valComp;
+      const growth = r.valComp > 0 ? (gap / r.valComp) * 100 : (r.valBase > 0 ? 100 : 0);
+
+      const growthColor = growth >= 0 ? 'text-emerald-400' : 'text-rose-400';
+      const growthSign = growth >= 0 ? '+' : '';
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-white/5 transition-colors";
+      tr.innerHTML = `
+        <td class="p-3 sticky left-0 bg-[#1a1d23] font-bold text-white">${r.branch}</td>
+        <td class="p-3 text-center font-semibold text-cyan-400">Rp ${Math.round(r.valBase).toLocaleString('id-ID')}</td>
+        <td class="p-3 text-center text-gray-300">Rp ${Math.round(r.valComp).toLocaleString('id-ID')}</td>
+        <td class="p-3 text-center">
+          <span class="font-bold text-white">Rp ${Math.round(gap).toLocaleString('id-ID')}</span> 
+          <span class="ml-1 text-[9px] ${growthColor}">(${growthSign}${growth.toFixed(1)}%)</span>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    const totalGap = totalBase - totalComp;
+    const totalGrowth = totalComp > 0 ? (totalGap / totalComp) * 100 : (totalBase > 0 ? 100 : 0);
+    const totGrowthColor = totalGrowth >= 0 ? 'text-emerald-400' : 'text-rose-400';
+    const totGrowthSign = totalGrowth >= 0 ? '+' : '';
+
+    tfoot.innerHTML = `
+      <tr class="font-black uppercase text-white bg-[#161920]">
+        <td class="p-3 sticky left-0 bg-[#161920] w-24">TOTAL</td>
+        <td class="p-3 text-center text-cyan-400">Rp ${Math.round(totalBase).toLocaleString('id-ID')}</td>
+        <td class="p-3 text-center text-gray-300">Rp ${Math.round(totalComp).toLocaleString('id-ID')}</td>
+        <td class="p-3 text-center">
+          <span>Rp ${Math.round(totalGap).toLocaleString('id-ID')}</span> 
+          <span class="ml-1 text-[9px] ${totGrowthColor}">(${totGrowthSign}${totalGrowth.toFixed(1)}%)</span>
+        </td>
+      </tr>
+    `;
+  } catch (err) {
+    console.error("Gagal memuat analisa cabang:", err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-red-400">Terjadi kesalahan sistem: ${err.message}</td></tr>`;
+    }
+  }
+}
+
+// =========================================================================
+// 2. ANALISA PERBANDINGAN PEMBELIAN PER SUPPLIER (SUPABASE)
+// =========================================================================
+function setSuppLimit(limit) {
+  currentSuppLimit = normalizeSuppLimit(limit);
+
+  ['10', '25', '50', 'ALL'].forEach(l => {
+    const btn = document.getElementById('suppBtn' + (l === 'ALL' ? 'All' : l));
+    if (btn) {
+      if (String(currentSuppLimit) === l) {
+        btn.classList.add('active');
+        btn.classList.remove('inactive');
+      } else {
+        btn.classList.remove('active');
+        btn.classList.add('inactive');
+      }
+    }
+  });
+
+  const baseStart = normalizeDateYMD(document.getElementById('suppBaseStart')?.value);
+  const baseEnd = normalizeDateYMD(document.getElementById('suppBaseEnd')?.value);
+  if (baseStart && baseEnd) {
+    runSupplierAnalysis();
+  }
+}
+
+function clearSupplierAnalysis() {
+  const baseStart = document.getElementById('suppBaseStart');
+  const baseEnd = document.getElementById('suppBaseEnd');
+  const compStart = document.getElementById('suppCompStart');
+  const compEnd = document.getElementById('suppCompEnd');
+  const searchInput = document.getElementById('suppSearchKey');
+
+  if (baseStart) baseStart.value = '';
+  if (baseEnd) baseEnd.value = '';
+  if (compStart) compStart.value = '';
+  if (compEnd) compEnd.value = '';
+  if (searchInput) searchInput.value = '';
+
+  masterSupplierRows = [];
+  currentSuppTotals = null;
+
+  const tbody = document.getElementById('suppResult');
+  const tfoot = document.getElementById('suppFooter');
+  if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-white/40 italic">Silakan tentukan rentang tanggal lalu klik Hitung Supplier.</td></tr>`;
+  if (tfoot) tfoot.innerHTML = '';
+}
+
+async function runSupplierAnalysis() {
+  const baseStart = normalizeDateYMD(document.getElementById('suppBaseStart')?.value);
+  const baseEnd = normalizeDateYMD(document.getElementById('suppBaseEnd')?.value);
+  const compStart = normalizeDateYMD(document.getElementById('suppCompStart')?.value);
+  const compEnd = normalizeDateYMD(document.getElementById('suppCompEnd')?.value);
+
+  if (!baseStart || !baseEnd) {
+    if (typeof Swal !== 'undefined') {
+      Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Rentang Pembelian Baru (A) wajib diisi lengkap!' });
+    } else {
+      alert('Rentang Pembelian Baru (A) wajib diisi lengkap!');
+    }
+    return;
+  }
+
+  const tbody = document.getElementById('suppResult');
+  const tfoot = document.getElementById('suppFooter');
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-cyan-400 animate-pulse">Memuat data akumulasi supplier dari Supabase...</td></tr>`;
+  }
+  if (tfoot) tfoot.innerHTML = '';
+
+  try {
+    const hasComp = Boolean(compStart && compEnd);
+    const [baseRecords, compRecords] = await Promise.all([
+      fetchAllDataBeliByRange(baseStart, baseEnd),
+      hasComp ? fetchAllDataBeliByRange(compStart, compEnd) : Promise.resolve([])
+    ]);
+
+    const suppMap = {};
+    let grandBase = 0;
+    let grandComp = 0;
+
+    baseRecords.forEach(row => {
+      const code = String(row.kodesupp || '-').trim().toUpperCase();
+      const name = String(row.namasupp || 'Tanpa Nama').trim();
+      const val = Number(row.nombeli || 0);
+
+      grandBase += val;
+
+      if (!suppMap[code]) {
+        suppMap[code] = { code, name, baseVal: 0, compVal: 0 };
+      } else if ((!suppMap[code].name || suppMap[code].name === 'Tanpa Nama') && name) {
+        suppMap[code].name = name;
+      }
+      suppMap[code].baseVal += val;
+    });
+
+    compRecords.forEach(row => {
+      const code = String(row.kodesupp || '-').trim().toUpperCase();
+      const name = String(row.namasupp || 'Tanpa Nama').trim();
+      const val = Number(row.nombeli || 0);
+
+      grandComp += val;
+
+      if (!suppMap[code]) {
+        suppMap[code] = { code, name, baseVal: 0, compVal: 0 };
+      } else if ((!suppMap[code].name || suppMap[code].name === 'Tanpa Nama') && name) {
+        suppMap[code].name = name;
+      }
+      suppMap[code].compVal += val;
+    });
+
+    let sortedRows = Object.values(suppMap)
+      .sort((a, b) => b.baseVal - a.baseVal)
+      .map(item => {
+        const diff = item.baseVal - item.compVal;
+        const pct = item.compVal > 0 ? (diff / item.compVal) * 100 : (item.baseVal > 0 ? 100 : 0);
+        return {
+          ...item,
+          diff,
+          pct
+        };
+      });
+
+    if (currentSuppLimit !== 'ALL') {
+      sortedRows = sortedRows.slice(0, Number(currentSuppLimit) || 10);
+    }
+
+    const grandGrowthVal = grandBase - grandComp;
+    const grandGrowthPct = grandComp > 0 ? (grandGrowthVal / grandComp) * 100 : (grandBase > 0 ? 100 : 0);
+
+    masterSupplierRows = sortedRows;
+    currentSuppTotals = {
+      base: grandBase,
+      comp: grandComp,
+      growthVal: grandGrowthVal,
+      growthPct: grandGrowthPct
+    };
+
+    filterSupplierTableLocally();
+
+  } catch (err) {
+    console.error("Gagal memuat analisa supplier:", err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-red-400">Terjadi kesalahan sistem: ${err.message}</td></tr>`;
+    }
+  }
+}
+
+function filterSupplierTableLocally() {
+  const keyword = (document.getElementById('suppSearchKey')?.value || '').toLowerCase().trim();
+
+  if (!masterSupplierRows || masterSupplierRows.length === 0) {
+    const tbody = document.getElementById('suppResult');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-white/40 italic">Tidak ada data untuk ditampilkan.</td></tr>`;
+    return;
+  }
+
+  const filtered = masterSupplierRows.filter(r => {
+    const code = String(r.code || "").toLowerCase();
+    const name = String(r.name || "").toLowerCase();
+    return code.includes(keyword) || name.includes(keyword);
+  });
+
+  renderSupplierAnalysisTable(filtered, currentSuppTotals);
+}
+
+function renderSupplierAnalysisTable(rows, totals) {
+  const tbody = document.getElementById('suppResult');
+  const tfoot = document.getElementById('suppFooter');
+
+  if (!tbody || !tfoot) return;
+
+  if (!rows || rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-white/40 italic">Supplier tidak ditemukan dalam hasil filter.</td></tr>`;
+    tfoot.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  rows.forEach((r, index) => {
+    const badgeColor = r.diff >= 0 ? 'text-green-400' : 'text-red-400';
+    const bgRow = index % 2 === 0 ? 'bg-transparent' : 'bg-white/[0.01]';
+
+    html += `
+      <tr class="${bgRow} hover:bg-white/5 transition">
+        <td class="p-3 sticky left-0 bg-[#161920] z-10 font-medium text-white text-left">
+          <div class="text-[9px] text-cyan-400 font-bold">${r.code || '-'}</div>
+          <div class="truncate max-w-[200px]" title="${r.name}">${r.name || 'Tanpa Nama'}</div>
+        </td>
+        <td class="p-3 text-center font-semibold text-white">
+          Rp ${Math.round(Number(r.baseVal)).toLocaleString('id-ID')}
+        </td>
+        <td class="p-3 text-center text-white/70">
+          Rp ${Math.round(Number(r.compVal)).toLocaleString('id-ID')}
+        </td>
+        <td class="p-3 text-center">
+          <div class="font-bold ${badgeColor}">Rp ${Math.round(Number(r.diff)).toLocaleString('id-ID')}</div>
+          <div class="text-[9px] ${badgeColor}">${Number(r.pct).toFixed(2)}%</div>
+        </td>
+      </tr>
+    `;
+  });
+
+  tbody.innerHTML = html;
+
+  const grandBadge = totals && totals.growthVal >= 0 ? 'text-green-400' : 'text-red-400';
+  const baseTotal = totals ? totals.base : 0;
+  const compTotal = totals ? totals.comp : 0;
+  const growthVal = totals ? totals.growthVal : 0;
+  const growthPct = totals ? totals.growthPct : 0;
+
+  tfoot.innerHTML = `
+    <tr class="font-black uppercase bg-[#1a1d23] text-white border-t border-[#343b47]">
+      <td class="p-3 sticky left-0 bg-[#1a1d23] z-10 text-left">TOTAL AKUMULASI</td>
+      <td class="p-3 text-center text-cyan-300">Rp ${Math.round(Number(baseTotal)).toLocaleString('id-ID')}</td>
+      <td class="p-3 text-center text-white/80">Rp ${Math.round(Number(compTotal)).toLocaleString('id-ID')}</td>
+      <td class="p-3 text-center">
+        <div class="${grandBadge}">Rp ${Math.round(Number(growthVal)).toLocaleString('id-ID')}</div>
+        <div class="text-[9px] ${grandBadge}">${Number(growthPct).toFixed(2)}%</div>
+      </td>
+    </tr>
+  `;
+}
   </script>
 </body>
 </html>
