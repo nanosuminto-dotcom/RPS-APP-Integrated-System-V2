@@ -3465,12 +3465,16 @@ body.light-mode .modal-box table td {
         <div class="text-right"><span class="text-[8px] text-emerald-400 block uppercase">Credit</span><span id="totFinCredit" class="text-emerald-400 font-bold">Rp 0</span></div>
         <div class="text-right border-l border-white/10 pl-4"><span class="text-[8px] text-rose-400 block uppercase">Debit</span><span id="totFinDebit" class="text-rose-400 font-bold">Rp 0</span></div>
       </div>
-      <button id="btnSimpanFinance" onclick="simpanBatchFinance()" class="bg-amber-600 px-6 py-2 rounded-lg text-xs font-black uppercase shadow-lg hover:bg-amber-700 transition">
-    <span id="btnSimpanText">SIMPAN</span>
-</button>
+      <div class="flex items-center gap-2">
+        <button id="btnSimpanFinance" type="button" onclick="simpanBatchFinance()" class="bg-emerald-600 hover:bg-emerald-700 px-6 py-2 rounded-lg text-xs font-black uppercase shadow-lg transition">
+          <span id="btnSimpanText">SIMPAN</span>
+        </button>
+        <button id="btnBatalFinance" type="button" onclick="batalInputFinance()" class="bg-red-600 hover:bg-red-700 px-5 py-2 rounded-lg text-xs font-black uppercase shadow-lg transition">
+          BATAL
+        </button>
+      </div>
     </div>
   </div>
-
   <!-- Content Container -->
   <div class="flex-1 flex gap-4 overflow-hidden min-h-0">
     
@@ -15003,6 +15007,92 @@ function resetFinanceForm() {
 
 
 // =========================================================================
+// NAVIGASI KEYBOARD (ENTER & PANAH) UNTUK INPUT FINANCE
+// =========================================================================
+(function initFinanceKeyboardNavigation() {
+    const FINANCE_FIELD_ORDER = [
+        'finMainTanggal',
+        'finMainRekening',
+        'cKgdTunai',
+        'cKgdDbBca',
+        'cKgdCrBca',
+        'cKgdCic',
+        'cKgdQr',
+        'cCdkTunai',
+        'gKgd',
+        'gCdk',
+        'gPkp',
+        'gCpy',
+        'tKgd',
+        'tCdk',
+        'tPkp',
+        'tCpy',
+        'cOffice',
+        'cKet',
+        'dOffice',
+        'dKet'
+    ];
+
+    function getFocusableFinanceInputs() {
+        return FINANCE_FIELD_ORDER
+            .map(id => document.getElementById(id))
+            .filter(el => el && !el.disabled && el.offsetParent !== null);
+    }
+
+    function focusInputElement(el) {
+        if (!el) return;
+        el.focus();
+        if (typeof el.select === 'function' && el.type !== 'date' && el.tagName !== 'SELECT') {
+            try { el.select(); } catch (_) {}
+        }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        const target = e.target;
+        if (!target || !target.id || !FINANCE_FIELD_ORDER.includes(target.id)) return;
+
+        // Jangan cegah navigasi saat dropdown <select> sedang terbuka dengan Alt+Arrow
+        if (e.altKey) return;
+
+        const inputs = getFocusableFinanceInputs();
+        const currentIndex = inputs.indexOf(target);
+        if (currentIndex === -1) return;
+
+        // Abaikan jika SweetAlert2 sedang terbuka
+        if (document.querySelector('.swal2-container')) return;
+
+        if (e.key === 'Enter') {
+            // Shift+Enter tetap bisa dipakai di textarea/keterangan bila perlu; Enter biasa pindah ke bawah/berikutnya
+            if (e.shiftKey && target.tagName === 'TEXTAREA') return;
+            e.preventDefault();
+
+            if (currentIndex < inputs.length - 1) {
+                focusInputElement(inputs[currentIndex + 1]);
+            } else if (typeof simpanBatchFinance === 'function') {
+                simpanBatchFinance();
+            }
+        } else if (e.key === 'ArrowDown') {
+            // Untuk input number/date, cegah perubahan nilai angka saat tekan panah bawah
+            if (target.type === 'number' || target.type === 'date') {
+                e.preventDefault();
+            }
+            if (currentIndex < inputs.length - 1) {
+                e.preventDefault();
+                focusInputElement(inputs[currentIndex + 1]);
+            }
+        } else if (e.key === 'ArrowUp') {
+            if (target.type === 'number' || target.type === 'date') {
+                e.preventDefault();
+            }
+            if (currentIndex > 0) {
+                e.preventDefault();
+                focusInputElement(inputs[currentIndex - 1]);
+            }
+        }
+    });
+})();
+
+// =========================================================================
 // 4. MODUL SIMPAN & UPDATE FINANCE KE SUPABASE (TABEL: Data_Mutasi)
 // =========================================================================
 async function simpanBatchFinance() {
@@ -15010,13 +15100,13 @@ async function simpanBatchFinance() {
     const isUpdate = idInputan !== "";
     const tgl = document.getElementById("finMainTanggal").value;
     const rek = document.getElementById("finMainRekening").value;
-    
+
     if (!tgl || !rek) {
         Swal.fire({ icon: 'warning', title: 'Data Belum Lengkap', text: 'Tanggal & Rekening wajib diisi!', background: '#1a1d23', color: '#fff' });
         return;
     }
 
-    const creditIds = ['cKgdTunai', 'cKgdDbBca', 'cKgdCrBca', 'cKgdCic', 'cKgdQr', 'cCdkTunai', 
+    const creditIds = ['cKgdTunai', 'cKgdDbBca', 'cKgdCrBca', 'cKgdCic', 'cKgdQr', 'cCdkTunai',
                        'gKgd', 'gCdk', 'gPkp', 'gCpy', 'tKgd', 'tCdk', 'tPkp', 'tCpy', 'cOffice'];
     let totalCreditCheck = creditIds.reduce((sum, id) => sum + getValue(id), 0);
     let totalDebitCheck = getValue('dOffice');
@@ -15025,11 +15115,11 @@ async function simpanBatchFinance() {
     if (!isUpdate) {
         let dateObj = new Date(tgl);
         if (isNaN(dateObj.getTime())) dateObj = new Date();
-        
+
         let yy = String(dateObj.getFullYear()).slice(-2);
         let mm = String(dateObj.getMonth() + 1).padStart(2, '0');
         let random4Digits = Math.floor(1000 + Math.random() * 9000);
-        
+
         let prefix = (totalDebitCheck > 0 && totalCreditCheck === 0) ? "DB" : "CR";
         finalIdRef = `${prefix}${yy}${mm}${random4Digits}`;
     }
@@ -15058,10 +15148,10 @@ async function simpanBatchFinance() {
         keterangan_debit: document.getElementById('dKet').value
     };
 
-    Swal.fire({ 
-        title: isUpdate ? 'Update Data?' : 'Simpan Data?', 
+    Swal.fire({
+        title: isUpdate ? 'Update Data?' : 'Simpan Data?',
         text: `Menyimpan ke Data_Mutasi (${finalIdRef})`,
-        icon: 'question', 
+        icon: 'question',
         showCancelButton: true,
         confirmButtonText: 'Ya, Simpan',
         cancelButtonText: 'Batal',
@@ -15099,7 +15189,7 @@ async function simpanBatchFinance() {
                 });
 
                 resetFinanceForm();
-                
+
                 if (typeof loadFinanceHistoryTable === 'function') loadFinanceHistoryTable();
                 if (typeof loadOwnerDashboardData === 'function') loadOwnerDashboardData();
 
@@ -15116,7 +15206,6 @@ async function simpanBatchFinance() {
         }
     });
 }
-
 
 // =========================================================================
 // 5. MODUL RUCD TABLE: loadFinanceHistoryTable, Detail, Edit, & Hapus dari Supabase
@@ -15462,6 +15551,37 @@ document.addEventListener('DOMContentLoaded', () => {
         loadFinanceHistoryTable();
     }
 });
+function batalInputFinance() {
+  const container = document.getElementById('tab-financeInput');
+
+  if (typeof resetFinanceForm === 'function') {
+    resetFinanceForm();
+  } else if (container) {
+    container.querySelectorAll('input, select, textarea').forEach(el => {
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        el.checked = false;
+      } else {
+        el.value = '';
+      }
+    });
+  }
+
+  // Pastikan ID edit, teks tombol simpan, dan ringkasan total kembali ke kondisi awal
+  const currentIdEl = document.getElementById('currentIdInput');
+  if (currentIdEl) currentIdEl.value = '';
+
+  const btnSimpanText = document.getElementById('btnSimpanText');
+  if (btnSimpanText) btnSimpanText.textContent = 'SIMPAN';
+
+  const totCredit = document.getElementById('totFinCredit');
+  if (totCredit) totCredit.textContent = 'Rp 0';
+
+  const totDebit = document.getElementById('totFinDebit');
+  if (totDebit) totDebit.textContent = 'Rp 0';
+
+  const tglInput = document.getElementById('finMainTanggal');
+  if (tglInput) tglInput.focus();
+}
 // ==========================================
 // 1. FUNGSI UTAMA: MENARIK SEMUA DATA DARI SUPABASE DENGAN NILAI NETTO AKURAT
 // ==========================================
