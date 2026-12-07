@@ -2675,14 +2675,15 @@ body.light-mode .modal-box table td {
         </div>
 
         <div class="w-full lg:w-28 shrink-0">
-          <label class="block text-[7px] text-cyan-500 font-black uppercase mb-1">Status</label>
-          <select id="filterPoStatus" onchange="applyPoFilter()" class="input-field text-[10px] h-7 bg-[#1a1f26] border-cyan-500/20">
-            <option value="">ALL</option>
-            <option value="PENDING">PENDING</option>
-            <option value="TERKIRIM">TERKIRIM</option>
-            <option value="SELESAI">SELESAI</option>
-          </select>
-        </div>
+  <label class="block text-[7px] text-cyan-500 font-black uppercase mb-1">Status</label>
+  <select id="filterPoStatus" onchange="applyPoFilter()" class="input-field text-[10px] h-7 bg-[#1a1f26] border-cyan-500/20">
+    <option value="">ALL</option>
+    <option value="PENDING">PENDING</option>
+    <option value="VERIFIED">VERIFIED</option>
+    <option value="TERKIRIM">TERKIRIM</option>
+    <option value="SELESAI">SELESAI</option>
+  </select>
+</div>
 
         <button onclick="clearPoFilter()" class="w-full lg:w-20 bg-gray-700 hover:bg-gray-600 text-white h-7 rounded text-[8px] font-black uppercase transition-all flex items-center justify-center gap-1">
           <i class="fa fa-refresh"></i> RESET
@@ -9851,10 +9852,31 @@ function formatRibuanPO(angka) {
   return new Intl.NumberFormat('id-ID').format(Number(digitsOnly));
 }
 
+function computeFilteredPO() {
+  const fBulan = document.getElementById('filterPoBulan')?.value || "";
+  const fCabang = document.getElementById('filterPoCabang')?.value.toLowerCase() || "";
+  const fCari = document.getElementById('filterPoCari')?.value.toLowerCase() || "";
+  const fStatus = document.getElementById('filterPoStatus')?.value || "";
+
+  filteredPOData = allPOData.filter(item => {
+    const itemBulan = (item.tgl || "").substring(0, 7);
+    const matchBulan = !fBulan || itemBulan === fBulan;
+    const matchCabang = !fCabang || (item.cabang || "").toLowerCase().includes(fCabang);
+    const matchCari = !fCari ||
+                      (item.namaSupp || "").toLowerCase().includes(fCari) ||
+                      (item.noNota || "").toLowerCase().includes(fCari) ||
+                      (item.kodeSupp || "").toLowerCase().includes(fCari);
+    const matchStatus = !fStatus || item.status === fStatus;
+
+    return matchBulan && matchCabang && matchCari && matchStatus;
+  });
+}
+
 // ==========================================
 // 1. FUNGSI LOAD DATA PO & URUTKAN NO DESCENDING
 // ==========================================
-async function loadPOTab() {
+async function loadPOTab(preservePage = false) {
+  const savedPage = preservePage ? poCurrentPage : 1;
   const tableBody = document.getElementById('poTableBody');
   if (tableBody) {
     tableBody.innerHTML = '<tr><td colspan="7" class="p-5 text-center opacity-50"><i class="fa fa-spinner fa-spin"></i> Memuat data PO...</td></tr>';
@@ -9954,7 +9976,6 @@ async function loadPOTab() {
       elNama.onchange = () => syncSupplier('nama');
     }
 
-    // Mapping dan URUTKAN berdasarkan kolom "no" secara descending (nomor terbesar/terbaru di atas)
     allPOData = poRows.map(row => ({
       no: parseInt(row.no || 0, 10),
       tgl: row.tglpo,
@@ -9970,8 +9991,14 @@ async function loadPOTab() {
       status: (row.statuspo || 'PENDING').toUpperCase()
     })).sort((a, b) => b.no - a.no);
 
-    filteredPOData = [...allPOData];
-    poCurrentPage = 1;
+    if (preservePage) {
+      computeFilteredPO();
+      const filteredTotalPages = Math.max(1, Math.ceil(filteredPOData.length / poPageSize));
+      poCurrentPage = Math.min(Math.max(1, savedPage), filteredTotalPages);
+    } else {
+      filteredPOData = [...allPOData];
+      poCurrentPage = 1;
+    }
     displayFilteredPO();
 
   } catch (err) {
@@ -10149,25 +10176,8 @@ function prevPOPage() {
 }
 
 function applyPoFilter() {
-  const fBulan = document.getElementById('filterPoBulan')?.value || ""; 
-  const fCabang = document.getElementById('filterPoCabang')?.value.toLowerCase() || "";
-  const fCari = document.getElementById('filterPoCari')?.value.toLowerCase() || "";
-  const fStatus = document.getElementById('filterPoStatus')?.value || "";
-
-  filteredPOData = allPOData.filter(item => {
-    const itemBulan = (item.tgl || "").substring(0, 7); 
-    const matchBulan = !fBulan || itemBulan === fBulan;
-    const matchCabang = !fCabang || (item.cabang || "").toLowerCase().includes(fCabang);
-    const matchCari = !fCari || 
-                      (item.namaSupp || "").toLowerCase().includes(fCari) || 
-                      (item.noNota || "").toLowerCase().includes(fCari) ||
-                      (item.kodeSupp || "").toLowerCase().includes(fCari);
-    const matchStatus = !fStatus || item.status === fStatus;
-
-    return matchBulan && matchCabang && matchCari && matchStatus;
-  });
-
-  poCurrentPage = 1; 
+  computeFilteredPO();
+  poCurrentPage = 1;
   displayFilteredPO();
 }
 
@@ -10603,7 +10613,7 @@ async function changeStatus(noNota, status) {
         showConfirmButton: false
       });
       if (typeof loadPOTab === 'function') {
-        loadPOTab();
+        loadPOTab(true);
       }
     } else {
       const errText = await response.text();
@@ -10629,7 +10639,7 @@ async function changeStatus(noNota, status) {
             showConfirmButton: false
           });
           if (typeof loadPOTab === 'function') {
-            loadPOTab();
+            loadPOTab(true);
           }
           return;
         }
@@ -10783,7 +10793,7 @@ function editFullPO(noNotaAsli) {
 
         if (response.ok) {
           Swal.fire({ icon: 'success', title: 'Data Berhasil Diupdate', background: '#12141a', color: '#ffffff', timer: 1000, showConfirmButton: false });
-          loadPOTab();
+          loadPOTab(true);
         } else {
           const errText = await response.text();
           Swal.fire({ icon: 'error', title: 'Error', text: errText, background: '#12141a', color: '#ffffff' });
@@ -10822,7 +10832,7 @@ function deletePORowConfirm(noNota) {
 
         if (response.ok) {
           Swal.fire({ icon: 'success', title: 'Terhapus!', timer: 1000, showConfirmButton: false });
-          loadPOTab();
+          loadPOTab(true);
         } else {
           const errText = await response.text();
           Swal.fire('Error', errText, 'error');
@@ -10889,7 +10899,6 @@ function formatTglIndo(dateStr) {
     return dateStr;
   }
 }
-
 // ==========================================
 // PENGATURAN GLOBAL PURCHASE (SUPABASE NATIVE)
 // ==========================================
