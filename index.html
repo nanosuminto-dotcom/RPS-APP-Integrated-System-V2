@@ -9832,6 +9832,25 @@ let filteredPOData = [];
 let poCurrentPage = 1;
 const poPageSize = 20;
 
+function escapePOAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function formatRibuanPO(angka) {
+  if (angka === undefined || angka === null) return "";
+  const str = typeof angka === 'object' && angka.value !== undefined
+    ? String(angka.value)
+    : String(angka);
+  const digitsOnly = str.replace(/[^0-9]/g, '');
+  if (!digitsOnly) return "";
+  return new Intl.NumberFormat('id-ID').format(Number(digitsOnly));
+}
+
 // ==========================================
 // 1. FUNGSI LOAD DATA PO & URUTKAN NO DESCENDING
 // ==========================================
@@ -9912,7 +9931,7 @@ async function loadPOTab() {
     let hCab = '<option value="">- Cabang -</option>';
     cabangList.forEach(c => {
       const idCab = c.ID_Cabang || c.nama_cabang;
-      if (idCab) hCab += `<option value="${idCab}">${idCab}</option>`;
+      if (idCab) hCab += `<option value="${escapePOAttr(idCab)}">${escapePOAttr(idCab)}</option>`;
     });
     const elCabang = document.getElementById('poCabang');
     if (elCabang) elCabang.innerHTML = hCab;
@@ -9920,8 +9939,8 @@ async function loadPOTab() {
     let hKode = '<option value="">- Kode -</option>';
     let hNama = '<option value="">- Nama Supplier -</option>';
     dataMasterSupp.forEach(s => {
-      hKode += `<option value="${s.kode}">${s.kode}</option>`;
-      hNama += `<option value="${s.kode}">${s.nama}</option>`;
+      hKode += `<option value="${escapePOAttr(s.kode)}">${escapePOAttr(s.kode)}</option>`;
+      hNama += `<option value="${escapePOAttr(s.kode)}">${escapePOAttr(s.nama)}</option>`;
     });
     
     const elKode = document.getElementById('poKodeSupp');
@@ -9940,11 +9959,12 @@ async function loadPOTab() {
       no: parseInt(row.no || 0, 10),
       tgl: row.tglpo,
       cabang: (row.ID_Cabang || "").trim().toUpperCase(),
-      noNota: row.invpo,
-      kodeSupp: row.kodesupp,
+      noNota: String(row.invpo ?? '').trim(),
+      kodeSupp: String(row.kodesupp ?? '').trim().toUpperCase(),
       namaSupp: row.namasupp || row.namsupp || "",
       tempo: parseInt(row.tempo || 0, 10),
       nilai: parseFloat(row.nompo || 0),
+      tglVerif: row.tglverif,
       tglKirim: row.tglkirim,
       tglTerima: row.tglterima,
       status: (row.statuspo || 'PENDING').toUpperCase()
@@ -9957,7 +9977,7 @@ async function loadPOTab() {
   } catch (err) {
     console.error("Gagal memuat data PO:", err);
     if (tableBody) {
-      tableBody.innerHTML = `<tr><td colspan="7" class="p-5 text-center text-red-500 font-bold">Error: ${err.message}</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="7" class="p-5 text-center text-red-500 font-bold">Error: ${escapePOAttr(err.message)}</td></tr>`;
     }
   }
 }
@@ -10021,46 +10041,61 @@ function renderPOTable(data) {
 
   data.forEach((r) => {
     try {
-      let sCol = 'text-orange-400 bg-orange-400/10'; 
+      let sCol = 'text-orange-400 bg-orange-400/10';
+      if (r.status === 'VERIFIED') sCol = 'text-purple-400 bg-purple-400/10';
       if (r.status === 'TERKIRIM') sCol = 'text-blue-400 bg-blue-400/10';
       if (r.status === 'SELESAI') sCol = 'text-green-400 bg-green-400/10';
 
-      let tglTampilan = (r.status === 'SELESAI') ? (r.tglTerima || '-') : (r.status === 'TERKIRIM' ? (r.tglKirim || '-') : "Baru Dibuat");
-      let formattedTgl = formatTglIndo(r.tgl);
-      let formattedNilai = (typeof fmt === 'function') ? fmt(r.nilai) : r.nilai.toLocaleString('id-ID');
+      let tglTampilan = "Baru Dibuat";
+      if (r.status === 'SELESAI') tglTampilan = r.tglTerima ? formatTglIndo(r.tglTerima) : '-';
+      else if (r.status === 'TERKIRIM') tglTampilan = r.tglKirim ? formatTglIndo(r.tglKirim) : '-';
+      else if (r.status === 'VERIFIED') tglTampilan = r.tglVerif ? `Verif: ${formatTglIndo(r.tglVerif)}` : 'Terverifikasi';
 
-      let roleSekarang = (typeof userRole !== 'undefined') ? userRole : 'OWNER';
+      let formattedTgl = formatTglIndo(r.tgl);
+      let formattedNilai = (typeof fmt === 'function') ? fmt(r.nilai) : formatRibuanPO(String(Math.round(r.nilai || 0)));
+
+      let roleSekarang = (typeof userRole !== 'undefined') ? String(userRole).toUpperCase() : 'OWNER';
       let bolehEdit = (roleSekarang === 'OWNER' || roleSekarang === 'ADMIN' || true);
+
+      const safeNoNota = escapePOAttr(r.noNota);
+
+      let aksiBtnHtml = '';
+      if (r.status === 'PENDING') {
+        aksiBtnHtml = `<button type="button" onclick="changeStatus('${safeNoNota}', 'VERIFIED')" class="bg-purple-600 hover:bg-purple-500 text-white px-2 py-1 rounded text-[8px] font-black uppercase transition-all">Verifikasi</button>`;
+      } else if (r.status === 'VERIFIED') {
+        aksiBtnHtml = `<button type="button" onclick="changeStatus('${safeNoNota}', 'TERKIRIM')" class="bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded text-[8px] font-black uppercase transition-all">Kirim</button>`;
+      } else if (r.status === 'TERKIRIM') {
+        aksiBtnHtml = `<button type="button" onclick="changeStatus('${safeNoNota}', 'SELESAI')" class="bg-green-600 hover:bg-green-500 text-white px-2 py-1 rounded text-[8px] font-black uppercase transition-all">Terima</button>`;
+      }
 
       h += `
   <tr class="border-b border-white/[0.02] hover:bg-white/[0.02] text-[12px] h-12 transition-all">
     <td class="p-3 text-cyan-400 font-bold font-mono w-[12%] whitespace-nowrap">
       ${formattedTgl}
     </td>
-    <td class="p-3 font-bold text-gray-300 w-[10%] whitespace-nowrap">${r.cabang}</td>
+    <td class="p-3 font-bold text-gray-300 w-[10%] whitespace-nowrap">${escapePOAttr(r.cabang)}</td>
     
     <td class="p-3 font-bold w-[13%] whitespace-nowrap">
-      <span class="${bolehEdit ? 'text-cyan-400 hover:text-cyan-300 underline cursor-pointer' : 'text-cyan-400'}" 
-            ${bolehEdit ? `onclick="editFullPO('${r.noNota}')"` : ''}>
-        ${r.noNota}
-      </span>
+      ${bolehEdit
+        ? `<button type="button" class="text-cyan-400 hover:text-cyan-300 underline cursor-pointer bg-transparent border-0 p-0 font-bold text-left" onclick="editFullPO('${safeNoNota}')">${safeNoNota}</button>`
+        : `<span class="text-cyan-400">${safeNoNota}</span>`
+      }
     </td>
 
     <td class="p-3 w-[25%] min-w-[150px]">
-      <div class="font-bold text-white truncate">${r.namaSupp || '-'}</div>
-      <div class="text-[9px] text-orange-500 font-bold uppercase tracking-wider">${r.kodeSupp || '-'} | ${r.tempo} Hari</div>
+      <div class="font-bold text-white truncate">${escapePOAttr(r.namaSupp || '-')}</div>
+      <div class="text-[9px] text-orange-500 font-bold uppercase tracking-wider">${escapePOAttr(r.kodeSupp || '-')} | ${r.tempo} Hari</div>
     </td>
     <td class="px-3 py-2 text-right font-black text-white w-[15%] font-mono">
       <span>Rp ${formattedNilai}</span>
     </td>
     <td class="p-3 text-center w-[12%]">
-      <span class="px-2 py-0.5 rounded text-[8px] font-black uppercase ${sCol}">${r.status}</span>
-      <div class="text-[9px] text-orange-500 mt-1 font-bold italic leading-tight">${tglTampilan}</div>
+      <span class="px-2 py-0.5 rounded text-[8px] font-black uppercase ${sCol}">${escapePOAttr(r.status)}</span>
+      <div class="text-[9px] text-orange-500 mt-1 font-bold italic leading-tight">${escapePOAttr(tglTampilan)}</div>
     </td>
     <td class="p-3 text-center w-[13%]"> 
       <div class="flex justify-center items-center gap-1.5">
-        ${r.status === 'PENDING' ? `<button onclick="changeStatus('${r.noNota}', 'TERKIRIM')" class="bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded text-[8px] font-black uppercase">Kirim</button>` : ''}
-        ${r.status === 'TERKIRIM' ? `<button onclick="changeStatus('${r.noNota}', 'SELESAI')" class="bg-green-600 hover:bg-green-500 text-white px-2 py-1 rounded text-[8px] font-black uppercase">Terima</button>` : ''}
+        ${aksiBtnHtml}
       </div>
     </td>
   </tr>`;
@@ -10481,29 +10516,99 @@ async function parseAndUploadCSV(file) {
 // 7. STATUS, EDIT & HAPUS PO
 // ==========================================
 async function changeStatus(noNota, status) {
-  const confirmMsg = status === 'TERKIRIM' ? 'Ubah status jadi TERKIRIM?' : 'Selesaikan PO ini?';
-  const confirmBtn = status === 'TERKIRIM' ? '#3b82f6' : '#10b981';
-  
-  Swal.fire({
-    title: 'Konfirmasi',
-    text: confirmMsg,
+  const normalizedStatus = String(status || '').trim().toUpperCase();
+
+  const statusConfig = {
+    VERIFIED: {
+      confirmMsg: `Verifikasi PO <b>${escapePOAttr(noNota)}</b> dan ubah status menjadi <b>VERIFIED</b>?`,
+      confirmBtn: '#8b5cf6',
+      loadingText: 'Memverifikasi PO...',
+      successTitle: 'Terverifikasi'
+    },
+    TERKIRIM: {
+      confirmMsg: `Ubah status PO <b>${escapePOAttr(noNota)}</b> menjadi <b>TERKIRIM</b>?`,
+      confirmBtn: '#3b82f6',
+      loadingText: 'Mengupdate status kirim...',
+      successTitle: 'Terkirim'
+    },
+    SELESAI: {
+      confirmMsg: `Selesaikan / terima PO <b>${escapePOAttr(noNota)}</b> (status <b>SELESAI</b>)?`,
+      confirmBtn: '#10b981',
+      loadingText: 'Menyelesaikan PO...',
+      successTitle: 'Selesai'
+    }
+  };
+
+  const cfg = statusConfig[normalizedStatus] || {
+    confirmMsg: `Ubah status PO <b>${escapePOAttr(noNota)}</b> menjadi <b>${escapePOAttr(normalizedStatus)}</b>?`,
+    confirmBtn: '#0891b2',
+    loadingText: 'Updating...',
+    successTitle: 'Updated'
+  };
+
+  const result = await Swal.fire({
+    title: 'Konfirmasi Status PO',
+    html: cfg.confirmMsg,
     icon: 'question',
     background: '#0f1115',
+    color: '#ffffff',
     showCancelButton: true,
     confirmButtonText: 'Ya, Update',
-    confirmButtonColor: confirmBtn
-  }).then(async (result) => {
-    if (result.isConfirmed) {
-      Swal.fire({ title: 'Updating...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
-      try {
-        const updatePayload = { statuspo: status };
-        if (status === 'TERKIRIM') {
-          updatePayload.tglkirim = new Date().toISOString().split('T')[0];
-        } else if (status === 'SELESAI') {
-          updatePayload.tglterima = new Date().toISOString().split('T')[0];
-        }
+    cancelButtonText: 'Batal',
+    confirmButtonColor: cfg.confirmBtn,
+    cancelButtonColor: '#374151'
+  });
 
-        const response = await fetch(`${DB_URL}/rest/v1/Data_PO?invpo=eq.${encodeURIComponent(noNota)}`, {
+  if (!result.isConfirmed) return;
+
+  Swal.fire({
+    title: cfg.loadingText,
+    background: '#0f1115',
+    color: '#ffffff',
+    allowOutsideClick: false,
+    didOpen: () => { Swal.showLoading(); }
+  });
+
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const updatePayload = { statuspo: normalizedStatus };
+
+    if (normalizedStatus === 'VERIFIED') {
+      updatePayload.tglverif = today;
+    } else if (normalizedStatus === 'TERKIRIM') {
+      updatePayload.tglkirim = today;
+    } else if (normalizedStatus === 'SELESAI') {
+      updatePayload.tglterima = today;
+    }
+
+    const response = await fetch(`${DB_URL}/rest/v1/Data_PO?invpo=eq.${encodeURIComponent(noNota)}`, {
+      method: 'PATCH',
+      headers: {
+        "apikey": DB_KEY,
+        "Authorization": `Bearer ${DB_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal"
+      },
+      body: JSON.stringify(updatePayload)
+    });
+
+    if (response.ok) {
+      await Swal.fire({
+        icon: 'success',
+        title: cfg.successTitle,
+        text: `Status PO ${noNota} kini ${normalizedStatus}.`,
+        background: '#0f1115',
+        color: '#ffffff',
+        timer: 900,
+        showConfirmButton: false
+      });
+      if (typeof loadPOTab === 'function') {
+        loadPOTab();
+      }
+    } else {
+      const errText = await response.text();
+      if (normalizedStatus === 'VERIFIED' && /tglverif/i.test(errText)) {
+        const retryRes = await fetch(`${DB_URL}/rest/v1/Data_PO?invpo=eq.${encodeURIComponent(noNota)}`, {
           method: 'PATCH',
           headers: {
             "apikey": DB_KEY,
@@ -10511,43 +10616,85 @@ async function changeStatus(noNota, status) {
             "Content-Type": "application/json",
             "Prefer": "return=minimal"
           },
-          body: JSON.stringify(updatePayload)
+          body: JSON.stringify({ statuspo: 'VERIFIED' })
         });
-
-        if (response.ok) {
-          Swal.fire({ icon: 'success', title: 'Updated', timer: 800, showConfirmButton: false });
-          loadPOTab(); 
-        } else {
-          const errText = await response.text();
-          Swal.fire("Gagal", errText, "error");
+        if (retryRes.ok) {
+          await Swal.fire({
+            icon: 'success',
+            title: cfg.successTitle,
+            text: `Status PO ${noNota} kini VERIFIED.`,
+            background: '#0f1115',
+            color: '#ffffff',
+            timer: 900,
+            showConfirmButton: false
+          });
+          if (typeof loadPOTab === 'function') {
+            loadPOTab();
+          }
+          return;
         }
-      } catch (err) {
-        Swal.fire("Gagal", err.message, "error");
       }
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal',
+        text: errText,
+        background: '#0f1115',
+        color: '#ffffff'
+      });
     }
-  });
+  } catch (err) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Gagal',
+      text: err.message,
+      background: '#0f1115',
+      color: '#ffffff'
+    });
+  }
 }
 
 function editFullPO(noNotaAsli) {
-  const item = allPOData.find(d => d.noNota === noNotaAsli);
+  const targetNota = String(noNotaAsli ?? '').trim();
+  const item = allPOData.find(d => String(d.noNota ?? '').trim() === targetNota);
   if (!item) return;
 
-  const opsiCabang = document.getElementById('poCabang').innerHTML;
-  const cleanKode = (item.kodeSupp || "").trim().toUpperCase();
-  const masterSupp = dataMasterSupp.find(s => s.kode === cleanKode);
+  const cabangSet = new Set();
+  const elCabMain = document.getElementById('poCabang');
+  if (elCabMain) {
+    Array.from(elCabMain.options).forEach(opt => {
+      const v = String(opt.value || '').trim().toUpperCase();
+      if (v) cabangSet.add(v);
+    });
+  }
+  allPOData.forEach(d => {
+    const v = String(d.cabang || '').trim().toUpperCase();
+    if (v) cabangSet.add(v);
+  });
+  if (item.cabang) {
+    cabangSet.add(String(item.cabang).trim().toUpperCase());
+  }
+
+  const opsiCabang = ['<option value="">- Pilih Cabang -</option>']
+    .concat(Array.from(cabangSet).map(c => `<option value="${escapePOAttr(c)}">${escapePOAttr(c)}</option>`))
+    .join('');
+
+  const cleanKode = String(item.kodeSupp || '').trim().toUpperCase();
+  const masterSupp = dataMasterSupp.find(s => String(s.kode || '').trim().toUpperCase() === cleanKode);
   
   const initialTempo = masterSupp ? masterSupp.tempo : (item.tempo !== undefined ? item.tempo : 0);
   const initialNama = masterSupp ? masterSupp.nama : (item.namaSupp || "");
+  const rawNilaiAngka = Math.round(Number(item.nilai || 0));
+  const initialNilaiFormatted = formatRibuanPO(String(rawNilaiAngka));
 
   Swal.fire({
     title: '<span class="text-xl font-black text-white">EDIT DATA PO</span>',
-    background: '#12141a', // Background modal gelap selaras dengan tema aplikasi
-    color: '#ffffff', // Warna teks utama putih
+    background: '#12141a',
+    color: '#ffffff',
     html: `
       <div class="text-left space-y-3.5 mt-4">
         <div>
           <label class="text-[11px] text-cyan-400 font-bold uppercase tracking-wider">No Nota / No PO</label>
-          <input id="editNoNota" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-white font-medium outline-none focus:border-cyan-500 transition-all" value="${item.noNota}">
+          <input id="editNoNota" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-white font-medium outline-none focus:border-cyan-500 transition-all" value="${escapePOAttr(item.noNota)}">
         </div>
         <div>
           <label class="text-[11px] text-cyan-400 font-bold uppercase tracking-wider">Cabang</label>
@@ -10558,21 +10705,21 @@ function editFullPO(noNotaAsli) {
         <div class="flex gap-2.5">
           <div class="w-1/3">
             <label class="text-[11px] text-cyan-400 font-bold uppercase tracking-wider">Kode Supp</label>
-            <input id="editKode" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-white font-medium outline-none focus:border-cyan-500 transition-all" value="${item.kodeSupp}" oninput="autoFillEditSupplier(this.value)">
+            <input id="editKode" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-white font-medium outline-none focus:border-cyan-500 transition-all" value="${escapePOAttr(item.kodeSupp)}" oninput="autoFillEditSupplier(this.value)">
           </div>
           <div class="w-2/3">
             <label class="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Nama Supplier</label>
-            <input id="editNama" class="w-full bg-neutral-950/80 border border-neutral-800 rounded-xl p-3 text-gray-300 font-semibold outline-none" value="${initialNama}" readonly>
+            <input id="editNama" class="w-full bg-neutral-950/80 border border-neutral-800 rounded-xl p-3 text-gray-300 font-semibold outline-none" value="${escapePOAttr(initialNama)}" readonly>
           </div>
         </div>
         <div class="flex gap-2.5">
           <div class="w-1/2">
             <label class="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Tempo (Hari)</label>
-            <input id="editTempo" class="w-full bg-neutral-950/80 border border-neutral-800 rounded-xl p-3 text-gray-300 font-semibold outline-none" value="${initialTempo}" readonly>
+            <input id="editTempo" class="w-full bg-neutral-950/80 border border-neutral-800 rounded-xl p-3 text-gray-300 font-semibold outline-none" value="${escapePOAttr(initialTempo)}" readonly>
           </div>
           <div class="w-1/2">
             <label class="text-[11px] text-cyan-400 font-bold uppercase tracking-wider">Nominal PO (Rp)</label>
-            <input id="editNilai" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-cyan-400 font-black text-lg outline-none focus:border-cyan-500 transition-all" value="${typeof fmt === 'function' ? fmt(item.nilai) : item.nilai}" onkeyup="this.value = formatRibuanInput(this.value)">
+            <input id="editNilai" type="text" inputmode="numeric" class="w-full bg-neutral-900 border border-neutral-700 rounded-xl p-3 text-cyan-400 font-black text-lg font-mono outline-none focus:border-cyan-500 transition-all" value="${escapePOAttr(initialNilaiFormatted)}" oninput="this.value = formatRibuanPO(this.value)">
           </div>
         </div>
       </div>
@@ -10587,19 +10734,31 @@ function editFullPO(noNotaAsli) {
     cancelButtonColor: '#374151',
     reverseButtons: true,
     didOpen: () => { 
-      document.getElementById('editCabang').value = item.cabang; 
+      const elCab = document.getElementById('editCabang');
+      if (elCab) {
+        const currentCab = String(item.cabang || '').trim().toUpperCase();
+        const matchedOpt = Array.from(elCab.options).find(
+          o => String(o.value || '').trim().toUpperCase() === currentCab
+        );
+        elCab.value = matchedOpt ? matchedOpt.value : currentCab;
+      }
+      const elNilai = document.getElementById('editNilai');
+      if (elNilai) elNilai.value = formatRibuanPO(String(rawNilaiAngka));
     },
     preConfirm: () => {
       const editKodeVal = document.getElementById('editKode').value.trim().toUpperCase();
-      const mSupp = dataMasterSupp.find(s => s.kode === editKodeVal);
+      const mSupp = dataMasterSupp.find(s => String(s.kode || '').trim().toUpperCase() === editKodeVal);
+      const rawEditNilai = document.getElementById('editNilai').value || "0";
+      const cleanEditNilai = parseFloat(rawEditNilai.replace(/[^0-9]/g, '')) || 0;
+
       return {
         invpo: document.getElementById('editNoNota').value.trim(),
-        ID_Cabang: document.getElementById('editCabang').value.trim(),
+        ID_Cabang: document.getElementById('editCabang').value.trim().toUpperCase(),
         kodesupp: editKodeVal,
         namasupp: mSupp ? mSupp.nama : document.getElementById('editNama').value.trim(),
         tempo: mSupp ? mSupp.tempo : parseInt(document.getElementById('editTempo').value || 0, 10),
-        nompo: parseFloat(document.getElementById('editNilai').value.replace(/\./g, "") || 0)
-      }
+        nompo: cleanEditNilai
+      };
     }
   }).then(async (result) => {
     if (result.isConfirmed) {
@@ -10611,7 +10770,7 @@ function editFullPO(noNotaAsli) {
         didOpen: () => { Swal.showLoading(); } 
       });
       try {
-        const response = await fetch(`${DB_URL}/rest/v1/Data_PO?invpo=eq.${encodeURIComponent(noNotaAsli)}`, {
+        const response = await fetch(`${DB_URL}/rest/v1/Data_PO?invpo=eq.${encodeURIComponent(targetNota)}`, {
           method: 'PATCH',
           headers: {
             "apikey": DB_KEY,
@@ -10634,7 +10793,7 @@ function editFullPO(noNotaAsli) {
       }
 
     } else if (result.isDenied) {
-      deletePORowConfirm(noNotaAsli);
+      deletePORowConfirm(targetNota);
     }
   });
 }
@@ -10681,7 +10840,15 @@ function deletePORowConfirm(noNota) {
 function autoFillEditSupplier(kode) {
   const inpNama = document.getElementById('editNama');
   const inpTempo = document.getElementById('editTempo');
-  const supp = dataMasterSupp.find(s => s.kode === kode.toUpperCase());
+  const clean = String(kode || '').trim().toUpperCase();
+
+  if (!clean) {
+    if (inpNama) inpNama.value = '';
+    if (inpTempo) inpTempo.value = 0;
+    return;
+  }
+
+  const supp = dataMasterSupp.find(s => String(s.kode || '').trim().toUpperCase() === clean);
   if (supp) {
     if (inpNama) inpNama.value = supp.nama;
     if (inpTempo) inpTempo.value = supp.tempo || 0;
@@ -10692,18 +10859,12 @@ function autoFillEditSupplier(kode) {
 }
 
 function formatRibuanInput(angka) {
-  let val = angka.replace(/[^0-9]/g, '');
-  if (!val) return "";
-  return new Intl.NumberFormat('id-ID').format(val);
+  return formatRibuanPO(angka);
 }
 
 function formatRupiahInput(el) {
-  let val = el.value.replace(/[^0-9]/g, '');
-  if (!val) {
-    el.value = "";
-    return;
-  }
-  el.value = new Intl.NumberFormat('id-ID').format(val);
+  if (!el) return;
+  el.value = formatRibuanPO(el.value);
 }
 
 function formatTglIndo(dateStr) {
