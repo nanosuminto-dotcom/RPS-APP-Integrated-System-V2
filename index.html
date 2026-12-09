@@ -3579,15 +3579,15 @@ body.light-mode .modal-box table td {
           <input type="date" id="payEDate" tabindex="2" class="input-field !py-1 !px-2 !text-[10px] h-7 w-28 bg-[#14161a] border border-white/10 text-white font-mono focus:border-yellow-500">
         </div>
         <div>
-          <label class="block text-[7px] text-gray-400 font-black uppercase mb-0.5">Status</label>
-          <select id="payStatus" tabindex="3" class="input-field !py-1 !px-2 !text-[10px] h-7 w-24 bg-[#14161a] border border-white/10 text-white focus:border-yellow-500">
-            <option value="all">SEMUA</option>
-            <option value="DRAFT">DRAFT</option>
-            <option value="PROSES">PROSES</option>
-            <option value="BEREDAR">BEREDAR</option>
-            <option value="LUNAS">LUNAS</option>
-          </select>
-        </div>
+  <label class="block text-[7px] text-gray-400 font-black uppercase mb-0.5">Status</label>
+  <select id="payStatus" tabindex="3" class="input-field !py-1 !px-2 !text-[10px] h-7 w-24 bg-[#14161a] border border-white/10 text-white focus:border-yellow-500">
+    <option value="all">SEMUA</option>
+    <option value="Draft">Draft</option>
+    <option value="Proses">Proses</option>
+    <option value="Beredar">Beredar</option>
+    <option value="Lunas">Lunas</option>
+  </select>
+</div>
 
         <div class="flex items-center gap-1">
           <button type="submit" tabindex="4" class="bg-yellow-500 hover:bg-yellow-400 focus:bg-yellow-300 active:scale-95 text-black font-black rounded px-3 h-7 text-[8px] uppercase tracking-wider transition shadow-sm">
@@ -12093,7 +12093,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // MODUL PEMBAYARAN TERPADU (BULK SYNC, NETTO, EDIT FULL, & REALTIME UPDATE)
 // =========================================================================
 
-let fullPaymentData = []; 
+let fullPaymentData = [];
 let currentFilteredData = [];
 let currentSort = { col: '', asc: false }; // Ubah col menjadi string kosong ('') agar saat load pertama menggunakan urutan terbaru
 let currentRevId = ""; // Penampung ID Global untuk Modal Revisi/Edit
@@ -12101,6 +12101,39 @@ let currentRevId = ""; // Penampung ID Global untuk Modal Revisi/Edit
 // Variabel Pagination
 let paymentCurrentPage = 1;
 let paymentPageSize = 25;
+
+// Helper ambil seluruh baris Data_Bayar tanpa terpotong limit default 1000
+async function fetchAllDataBayarRows() {
+  let allRows = [];
+  let from = 0;
+  const step = 1000;
+  let hasMore = true;
+
+  while (hasMore) {
+    const { data, error } = await dbClient
+      .from('Data_Bayar')
+      .select('*')
+      .order('tanggal', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + step - 1);
+
+    if (error) throw error;
+
+    if (Array.isArray(data) && data.length > 0) {
+      allRows = allRows.concat(data);
+      if (data.length < step) {
+        hasMore = false;
+      } else {
+        from += step;
+      }
+    } else {
+      hasMore = false;
+    }
+  }
+
+  return allRows;
+}
+
 // --- A. INISIALISASI & LOAD DARI SUPABASE (GROUPING ID_BAYAR PRESISI) ---
 document.addEventListener('DOMContentLoaded', function() {
   loadDaftarPembayaran();
@@ -12108,26 +12141,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
 async function loadDaftarPembayaran() {
   const tbody = document.getElementById('pembayaranTableBody');
-  if(!tbody) return;
+  if (!tbody) return;
 
   if (fullPaymentData.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-cyan-400 animate-pulse font-black">MEMUAT DATA DARI SUPABASE...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-cyan-400 animate-pulse font-black">MEMUAT SELURUH DATA DARI SUPABASE...</td></tr>`;
   }
 
   try {
-    let { data, error } = await dbClient
-      .from('Data_Bayar')
-      .select('*')
-      .order('tanggal', { ascending: false })
-      .order('id', { ascending: false });
-
-    if (error) throw error;
-
+    const data = await fetchAllDataBayarRows();
     const groupedMap = {};
 
     (data || []).forEach(r => {
-      const payId = r.id_bayar || 'UNKNOWN';
+      const payId = String(r.id_bayar || 'UNKNOWN').trim();
       const nominal = Number(r.nominal || 0);
+      const noInv = String(r.no_invoice || '').trim();
 
       if (!groupedMap[payId]) {
         groupedMap[payId] = {
@@ -12149,12 +12176,16 @@ async function loadDaftarPembayaran() {
           cabang: r.cabang || '',
           catatan: r.catatan || '',
           sumberRek: r.sumber_rek || '',
-          potongan: Number(r.potongan || 0), 
-          admin: Number(r.admin || 0),       
+          potongan: Number(r.potongan || 0),
+          admin: Number(r.admin || 0),
           subtotalBruto: 0,
+          noInvoiceList: [],
           detailInvoices: []
         };
       } else {
+        if (!groupedMap[payId].namalog && r.namalog) groupedMap[payId].namalog = r.namalog;
+        if (!groupedMap[payId].bankRekAn && r.bank_rek_an) groupedMap[payId].bankRekAn = r.bank_rek_an;
+        if (!groupedMap[payId].kodeSupp && r.kode_supp) groupedMap[payId].kodeSupp = r.kode_supp;
         if (Number(r.potongan || 0) > groupedMap[payId].potongan) {
           groupedMap[payId].potongan = Number(r.potongan || 0);
         }
@@ -12163,10 +12194,14 @@ async function loadDaftarPembayaran() {
         }
       }
 
+      if (noInv && !groupedMap[payId].noInvoiceList.includes(noInv)) {
+        groupedMap[payId].noInvoiceList.push(noInv);
+      }
+
       groupedMap[payId].subtotalBruto += nominal;
 
       groupedMap[payId].detailInvoices.push({
-        noInvoice: r.no_invoice || '-',
+        noInvoice: noInv || '-',
         nominal: nominal,
         cabang: r.cabang || '-',
         catatan: r.catatan || '-'
@@ -12179,7 +12214,7 @@ async function loadDaftarPembayaran() {
       return item;
     });
 
-    currentFilteredData = fullPaymentData; 
+    currentFilteredData = [...fullPaymentData];
     paymentCurrentPage = 1;
     renderTable(currentFilteredData);
 
@@ -12192,27 +12227,26 @@ async function loadDaftarPembayaran() {
 // --- B. RENDERING BARIS TABEL & PAGINATION ---
 function generateRowHTML(r) {
   const fmt = (num) => "Rp " + Number(num || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const status = (r.status || 'Draft'); 
-  
+  const status = (r.status || 'Draft');
+
   const aksiBtn = status === 'Draft' ? `<button onclick="updateStatus('${r.id}', 'proses')" class="bg-slate-500/20 text-slate-300 border border-slate-500/40 px-3 py-1 rounded text-[9px] font-black hover:bg-slate-500 transition uppercase">Proses</button>` :
                   status === 'Proses' ? `<button onclick="updateStatus('${r.id}', 'edar')" class="bg-amber-500/20 text-amber-400 border border-amber-500/40 px-3 py-1 rounded text-[9px] font-black hover:bg-amber-500 transition uppercase">Edar</button>` :
                   status === 'Beredar' ? `<button onclick="updateStatus('${r.id}', 'lunas')" class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-3 py-1 rounded text-[9px] font-black hover:bg-emerald-500 transition uppercase">Lunas</button>` : '';
 
   const statusStyles = { 'Draft': 'bg-slate-500/10 text-slate-400', 'Proses': 'bg-amber-500/10 text-amber-500', 'Beredar': 'bg-cyan-500/10 text-cyan-400', 'Lunas': 'bg-emerald-500/10 text-emerald-400' };
 
-  // Helper untuk memastikan tanggal murni YYYY-MM-DD (tanpa jam)
   const cleanDate = (d) => d ? String(d).substring(0, 10) : '';
 
   let infoTgl = "";
-  if (r.status === 'Lunas' && r.tglLunas) 
+  if (r.status === 'Lunas' && r.tglLunas)
     infoTgl = `<div onclick="editStatusDate('${r.id}', 'Lunas', '${cleanDate(r.tglLunas)}')" class="text-[8px] text-emerald-500 mt-1 italic font-bold leading-none cursor-pointer hover:underline" title="Klik untuk edit tanggal">${cleanDate(r.tglLunas)}</div>`;
-  else if (r.status === 'Beredar' && r.tglEdar) 
+  else if (r.status === 'Beredar' && r.tglEdar)
     infoTgl = `<div onclick="editStatusDate('${r.id}', 'Beredar', '${cleanDate(r.tglEdar)}')" class="text-[8px] text-cyan-500 mt-1 italic font-bold leading-none cursor-pointer hover:underline" title="Klik untuk edit tanggal">${cleanDate(r.tglEdar)}</div>`;
-  else if (r.status === 'Proses' && r.tglProses) 
+  else if (r.status === 'Proses' && r.tglProses)
     infoTgl = `<div onclick="editStatusDate('${r.id}', 'Proses', '${cleanDate(r.tglProses)}')" class="text-[8px] text-amber-500 mt-1 italic font-bold leading-none cursor-pointer hover:underline" title="Klik untuk edit tanggal">${cleanDate(r.tglProses)}</div>`;
-  else if (r.status === 'Draft' && r.tglDraft) 
+  else if (r.status === 'Draft' && r.tglDraft)
     infoTgl = `<div onclick="editStatusDate('${r.id}', 'Draft', '${cleanDate(r.tglDraft)}')" class="text-[8px] text-slate-500 mt-1 italic font-bold leading-none cursor-pointer hover:underline" title="Klik untuk edit tanggal">${cleanDate(r.tglDraft)}</div>`;
-  
+
   return `
   <tr id="row-${r.id}" class="hover:bg-white/5 transition border-b border-white/5 text-xs">
     <td class="p-2.5 text-white/90 text-[10px]">${cleanDate(r.tanggal) || '-'}</td>
@@ -12223,8 +12257,8 @@ function generateRowHTML(r) {
     <td class="p-2.5 text-[9px] text-white/100 uppercase">
       <div>${r.jenis || '-'}</div>
       <div class="cursor-pointer hover:bg-white/5 transition mt-0.5" ondblclick="makeEditableCatatan(this, '${r.id}')">
-        ${r.catatan ? 
-            `<div class="text-[8px] text-blue-400 italic leading-tight">${r.catatan}</div>` : 
+        ${r.catatan ?
+            `<div class="text-[8px] text-blue-400 italic leading-tight">${r.catatan}</div>` :
             `<div class="text-[8px] text-slate-500 italic leading-tight">klik isi catatan</div>`
         }
       </div>
@@ -12256,26 +12290,26 @@ function generateRowHTML(r) {
     </td>
   </tr>`;
 }
+
 // ==========================================
 // FUNGSI SORTING KOLOM TABEL
 // ==========================================
 function sortData(column) {
-    // Jika kolom yang sama diklik lagi, balik urutannya (Ascending <-> Descending)
-    if (currentSort.col === column) {
-        currentSort.asc = !currentSort.asc;
-    } else {
-        currentSort.col = column;
-        currentSort.asc = true; // Default ascending untuk klik pertama
-    }
+  if (currentSort.col === column) {
+    currentSort.asc = !currentSort.asc;
+  } else {
+    currentSort.col = column;
+    currentSort.asc = true;
+  }
 
-    renderTable(currentFilteredData);
+  renderTable(currentFilteredData);
 }
+
 // --- B. RENDERING BARIS TABEL & PAGINATION (FULL VIEW SAAT FILTER/SEARCH) ---
 function renderTable(data) {
   const tbody = document.getElementById('pembayaranTableBody');
   if (!tbody) return;
 
-  // Lakukan pengurutan (sorting) berdasarkan state `currentSort`
   const sortedData = [...data];
 
   if (currentSort.col !== "") {
@@ -12301,19 +12335,17 @@ function renderTable(data) {
       return 0;
     });
   } else {
-    // DEFAULT LOAD PERTAMA: Urutkan berdasarkan ID/Tanggal terbaru di atas
     sortedData.sort((a, b) => {
       const rawDateA = (a.tanggal || '').replace(/-/g, '');
       const rawDateB = (b.tanggal || '').replace(/-/g, '');
       const numDateA = parseInt(rawDateA) || 0;
       const numDateB = parseInt(rawDateB) || 0;
-      
-      if (numDateB !== numDateA) return numDateB - numDateA; 
+
+      if (numDateB !== numDateA) return numDateB - numDateA;
       return (b.dbId || b.id || 0) - (a.dbId || a.id || 0);
     });
   }
 
-  // Cek apakah sedang ada teks pencarian atau filter aktif
   const sText = document.getElementById('paySearch')?.value.toLowerCase().trim() || "";
   const fBul  = document.getElementById('fBulan')?.value || "";
   const fSup  = document.getElementById('fSuppCode')?.value.toLowerCase().trim() || "";
@@ -12322,8 +12354,7 @@ function renderTable(data) {
   const isFiltering = sText !== "" || fBul !== "" || fSup !== "" || fJen !== "" || fSta !== "";
 
   const total = sortedData.length;
-  
-  // Jika sedang mencari/filter, paksa tampilkan SEMUA data sekaligus (tanpa batasan halaman)
+
   const start = isFiltering ? 0 : (paymentCurrentPage - 1) * paymentPageSize;
   const end = isFiltering ? total : Math.min(start + paymentPageSize, total);
   const dataToDisplay = sortedData.slice(start, end);
@@ -12331,10 +12362,10 @@ function renderTable(data) {
   const elRange = document.getElementById('paymentRange');
   const elTotal = document.getElementById('paymentTotal');
   const elPageInfo = document.getElementById('paymentPageInfo');
-  
+
   if (elRange) elRange.innerText = `${total > 0 ? start + 1 : 0}-${end}`;
   if (elTotal) elTotal.innerText = total;
-  
+
   const totalPages = isFiltering ? 1 : (Math.ceil(total / paymentPageSize) || 1);
   if (elPageInfo) elPageInfo.innerText = isFiltering ? `1 / 1 (Semua Ditampilkan)` : `${paymentCurrentPage} / ${totalPages}`;
 
@@ -12352,6 +12383,7 @@ function renderTable(data) {
     return generateRowHTML(r);
   }).join('');
 }
+
 function prevPaymentPage() {
   if (paymentCurrentPage > 1) {
     paymentCurrentPage--;
@@ -12367,7 +12399,7 @@ function nextPaymentPage() {
   }
 }
 
-// --- C. FILTER & PENCARIAN GLOBAL (MENAMPILKAN SEMUA DALAM 1 TAMPILAN) ---
+// --- C. FILTER & PENCARIAN GLOBAL (NO NOTA, ID PAY, & SUPPLIER LINTAS SELURUH DATA) ---
 function applyFilters() {
   const sText = document.getElementById('paySearch')?.value.toLowerCase().trim() || "";
   const fBul  = document.getElementById('fBulan')?.value || "";
@@ -12378,18 +12410,32 @@ function applyFilters() {
   currentFilteredData = fullPaymentData.filter(r => {
     const rId = String(r.id || "").toLowerCase();
     const rKodeSupp = String(r.kodeSupp || "").toLowerCase();
+    const rNamaSupp = String(r.namalog || "").toLowerCase();
+    const rBankRek = String(r.bankRekAn || "").toLowerCase();
+    const rNoNota = [
+      ...(Array.isArray(r.noInvoiceList) ? r.noInvoiceList : []),
+      ...(Array.isArray(r.detailInvoices) ? r.detailInvoices.map(d => d.noInvoice) : [])
+    ].join(" ").toLowerCase();
 
-    // PENCARIAN DIPERKETAT: HANYA MENCARI PADA ID_BAYAR DAN KODE_SUPP SAJA
-    const idMatch = sText === "" || 
-                    rId.includes(sText) || 
-                    rKodeSupp.includes(sText);
+    const searchMatch =
+      sText === "" ||
+      rId.includes(sText) ||
+      rNoNota.includes(sText) ||
+      rKodeSupp.includes(sText) ||
+      rNamaSupp.includes(sText) ||
+      rBankRek.includes(sText);
 
     const bulMatch = (fBul === "" || (r.tanggal && r.tanggal.split('-')[1] === fBul));
-    const supMatch = (fSup === "" || rKodeSupp.includes(fSup));
+    const supMatch = (
+      fSup === "" ||
+      rKodeSupp.includes(fSup) ||
+      rNamaSupp.includes(fSup) ||
+      rBankRek.includes(fSup)
+    );
     const jenMatch = (fJen === "" || r.jenis === fJen);
     const staMatch = (fSta === "" || r.status === fSta);
 
-    return idMatch && bulMatch && supMatch && jenMatch && staMatch;
+    return searchMatch && bulMatch && supMatch && jenMatch && staMatch;
   });
 
   paymentCurrentPage = 1;
@@ -12399,7 +12445,7 @@ function applyFilters() {
 function resetAllFilters() {
   ['paySearch', 'fBulan', 'fSuppCode', 'fJenis', 'fStatus'].forEach(id => {
     const el = document.getElementById(id);
-    if(el) el.value = "";
+    if (el) el.value = "";
   });
   applyFilters();
 }
@@ -15752,16 +15798,35 @@ function batalInputFinance() {
   const tglInput = document.getElementById('finMainTanggal');
   if (tglInput) tglInput.focus();
 }
+let rawPaymentDataResult = [];
+let currentPayMethodMode = "all";
+
+function extractSupplierFromRek(bankRekAn, fallbackName = "", fallbackKode = "") {
+  const rawRek = String(bankRekAn ?? "").trim();
+  if (rawRek) {
+    const parts = rawRek.split("|");
+    const lastPart = parts[parts.length - 1]?.trim();
+    if (lastPart) return lastPart;
+  }
+  return String(fallbackName || fallbackKode || "-").trim();
+}
+
 // ==========================================
 // 1. FUNGSI UTAMA: MENARIK SEMUA DATA DARI SUPABASE DENGAN NILAI NETTO AKURAT
 // ==========================================
 async function runPaymentSearch() {
-  const sDate = document.getElementById("paySDate").value; // Format: YYYY-MM-DD
-  const eDate = document.getElementById("payEDate").value; // Format: YYYY-MM-DD
-  const status = document.getElementById("payStatus").value;
+  const sDate = document.getElementById("paySDate")?.value || ""; // Format: YYYY-MM-DD
+  const eDate = document.getElementById("payEDate")?.value || ""; // Format: YYYY-MM-DD
+  const status = document.getElementById("payStatus")?.value || "all";
 
   if (!sDate || !eDate) {
-    Swal.fire({ icon: 'warning', title: 'Peringatan', text: 'Tanggal Mulai dan Sampai wajib diisi!', background: '#1a1d23', color: '#fff' });
+    Swal.fire({
+      icon: 'warning',
+      title: 'Peringatan',
+      text: 'Tanggal Mulai dan Sampai wajib diisi!',
+      background: '#1a1d23',
+      color: '#fff'
+    });
     return;
   }
 
@@ -15787,8 +15852,8 @@ async function runPaymentSearch() {
         .select('*')
         .range(page * pageSize, (page + 1) * pageSize - 1);
 
-      if (status && status !== 'all' && status !== 'SEMUA') {
-        query = query.eq('status', status);
+      if (status && status !== 'all' && status.toUpperCase() !== 'SEMUA') {
+        query = query.ilike('status', status);
       }
 
       const { data, error } = await query;
@@ -15797,7 +15862,7 @@ async function runPaymentSearch() {
       if (data && data.length > 0) {
         allData = allData.concat(data);
         if (data.length < pageSize) {
-          fetchMore = false; 
+          fetchMore = false;
         } else {
           page++;
         }
@@ -15811,32 +15876,34 @@ async function runPaymentSearch() {
     const groupedMap = {};
 
     allData.forEach(r => {
-      // Potong string tanggal agar murni YYYY-MM-DD (menghilangkan format jam jika ada)
-      const cleanDate = (dStr) => dStr ? dStr.substring(0, 10) : '';
-      
+      const cleanDate = (dStr) => dStr ? String(dStr).substring(0, 10) : '';
+
       const tglPengajuan = cleanDate(r.tanggal);
-      const tglEstBayar = cleanDate(r.estimasi_bayar || r.tgl_jth_tempo);
+      const tglEstBayar = cleanDate(r.estimasi_bayar);
       const tglAcuan = tglEstBayar || tglPengajuan;
-      
-      // Filter rentang tanggal berdasarkan format YYYY-MM-DD
-      if (tglAcuan && (tglAcuan < sDate || tglAcuan > eDate)) {
-        return; 
+
+      // Acuan pencarian tanggal memakai estimasi_bayar (format YYYY-MM-DD)
+      if (!tglAcuan || tglAcuan < sDate || tglAcuan > eDate) {
+        return;
       }
 
-      const payId = r.id_bayar || 'UNKNOWN';
+      const payId = String(r.id_bayar || 'UNKNOWN').trim();
       const nominal = Number(r.nominal || 0);
+      const bankRek = String(r.bank_rek_an || r.sumber_rek || "").trim();
+      const supplierName = extractSupplierFromRek(r.bank_rek_an, r.namalog, r.kode_supp);
 
       if (!groupedMap[payId]) {
         groupedMap[payId] = {
           idBayar: payId,
           tglPengajuan: tglPengajuan,
           tglEstBayar: tglEstBayar,
+          tglProses: cleanDate(r.tanggal_proses),
           tglEdar: cleanDate(r.tanggal_edar),
           tglLunas: cleanDate(r.tanggal_lunas),
-          supplier: r.namalog || r.kode_supp || '-',
+          supplier: supplierName,
           kodeSupplier: r.kode_supp || '',
           jenisBayar: r.jenis || '',
-          bankSumber: r.sumber_rek || r.bank_rek_an || '',
+          bankSumber: bankRek,
           status: r.status || 'Draft',
           potongan: Number(r.potongan || 0),
           admin: Number(r.admin || 0),
@@ -15844,7 +15911,12 @@ async function runPaymentSearch() {
           detailInvoices: []
         };
       } else {
-        // Ambil nilai potongan/admin tertinggi jika tersebar di baris lain dengan id_bayar yang sama (agar tidak double)
+        if (groupedMap[payId].supplier === '-' && supplierName !== '-') {
+          groupedMap[payId].supplier = supplierName;
+        }
+        if (!groupedMap[payId].bankSumber && bankRek) {
+          groupedMap[payId].bankSumber = bankRek;
+        }
         if (Number(r.potongan || 0) > groupedMap[payId].potongan) {
           groupedMap[payId].potongan = Number(r.potongan || 0);
         }
@@ -15863,13 +15935,12 @@ async function runPaymentSearch() {
       });
     });
 
-    // Kalkulasi nilai Netto Final per ID: (Bruto - Potongan + Admin) hanya 1 kali
     rawPaymentDataResult = Object.values(groupedMap).map(item => {
       item.totalNominal = item.subtotalBruto - item.potongan + item.admin;
       return item;
     });
 
-    renderPaymentTable();        
+    renderPaymentTable();
 
   } catch (err) {
     console.error("Gagal menarik data dari Supabase:", err);
@@ -15881,77 +15952,7 @@ async function runPaymentSearch() {
 }
 
 // ==========================================
-// 2. FUNGSI EDIT TANGGAL STATUS (MURNI YYYY-MM-DD)
-// ==========================================
-function editStatusDate(id, status, currentTanggal) {
-    let formattedDate = "";
-    if (currentTanggal && currentTanggal !== "-") {
-        formattedDate = currentTanggal.substring(0, 10); // Ambil 10 karakter pertama (YYYY-MM-DD)
-    }
-
-    const activeElement = event ? event.currentTarget : null;
-
-    Swal.fire({
-        title: `<span class="text-cyan-400 text-xs font-black uppercase">Edit Tanggal ${status}</span>`,
-        html: `
-            <div class="flex flex-col items-center justify-center p-2">
-                <label class="text-[10px] text-gray-400 font-bold mb-2 uppercase tracking-wide">Pilih Tanggal Baru (Format: YYYY-MM-DD):</label>
-                <input type="date" id="swalNewDate" value="${formattedDate}" class="bg-[#14161a] border border-cyan-500/40 rounded-lg px-4 py-2 text-white font-mono text-sm focus:outline-none focus:border-cyan-400 shadow-inner w-full text-center cursor-pointer">
-            </div>
-        `,
-        background: '#1a1d23',
-        color: '#ffffff',
-        showCancelButton: true,
-        confirmButtonText: 'Simpan',
-        cancelButtonText: 'Batal',
-        confirmButtonColor: '#06b6d4',
-        cancelButtonColor: '#334155',
-        customClass: {
-            popup: 'rounded-xl border border-white/10 shadow-2xl',
-            confirmButton: 'text-[10px] font-black uppercase tracking-wider px-4 py-2 rounded-lg',
-            cancelButton: 'text-[10px] font-bold uppercase tracking-wider px-4 py-2 rounded-lg'
-        },
-        preConfirm: () => {
-            const newDate = document.getElementById('swalNewDate').value;
-            if (!newDate) {
-                Swal.showValidationMessage('Tanggal wajib dipilih!');
-            }
-            return newDate;
-        }
-    }).then(async (result) => {
-        if (result.isConfirmed) {
-            const updatedDate = result.value; // Format: "YYYY-MM-DD" murni tanpa jam
-
-            if (activeElement) activeElement.style.opacity = "0.4";
-
-            try {
-                const updateField = status.toLowerCase().includes('lunas') ? 'tanggal_lunas' : (status.toLowerCase().includes('edar') ? 'tanggal_edar' : 'estimasi_bayar');
-                
-                const { error } = await dbClient
-                    .from('Data_Bayar')
-                    .update({ [updateField]: updatedDate })
-                    .eq('id_bayar', id);
-
-                if (error) throw error;
-
-                if (activeElement) {
-                    activeElement.style.opacity = "1";
-                    activeElement.innerText = updatedDate;
-                }
-
-                Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Tanggal berhasil diperbarui', timer: 1000, showConfirmButton: false, background: '#1a1d23', color: '#ffffff' });
-                runPaymentSearch(); 
-
-            } catch (err) {
-                if (activeElement) activeElement.style.opacity = "1";
-                Swal.fire({ icon: 'error', title: 'Gagal Update', text: err.message, background: '#1a1d23', color: '#ffffff' });
-            }
-        }
-    });
-}
-
-// ==========================================
-// 3. FUNGSI FILTER & RENDER: TABEL MASTER KALEM (TERBARU DI ATAS)
+// 2. FUNGSI FILTER & RENDER: TABEL MASTER (TERBARU DI ATAS)
 // ==========================================
 function renderPaymentTable() {
   const tbody = document.getElementById("paymentSearchResult");
@@ -15959,7 +15960,7 @@ function renderPaymentTable() {
 
   if (!tbody || !tfoot) return;
 
-  if (!rawPaymentDataResult || !Array.isArray(rawPaymentDataResult) || rawPaymentDataResult.length === 0) {
+  if (!Array.isArray(rawPaymentDataResult) || rawPaymentDataResult.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400 font-sans">Data tidak ditemukan.</td></tr>`;
     tfoot.innerHTML = "";
     return;
@@ -15968,38 +15969,51 @@ function renderPaymentTable() {
   const fmt = (num) => "Rp " + Number(num || 0).toLocaleString('id-ID');
   const searchInputEl = document.getElementById("searchPaySupplier");
   const supplierKeyword = searchInputEl ? searchInputEl.value.toUpperCase().trim() : "";
+  const filterJenis = String(currentPayMethodMode || "ALL").toUpperCase().trim();
 
   let html = "";
   let grandTotal = 0;
   let count = 0;
 
-  // Membuat salinan array dan membalikkannya agar data terbaru/masuk terakhir berada di urutan paling atas
   const sortedData = [...rawPaymentDataResult].reverse();
 
   sortedData.forEach(master => {
     if (!master) return;
-    
-    const mJenis = master.jenisBayar ? master.jenisBayar.toUpperCase().trim() : "";
-    const filterJenis = currentPayMethodMode ? currentPayMethodMode.toUpperCase().trim() : "ALL";
-    
-    const mSupplier = master.supplier ? master.supplier.toUpperCase().trim() : "";
-    const mKodeSupp = master.kodeSupplier ? master.kodeSupplier.toUpperCase().trim() : "";
 
-    if (filterJenis !== "ALL" && mJenis !== filterJenis) return; 
-    if (supplierKeyword !== "" && !mSupplier.includes(supplierKeyword) && !mKodeSupp.includes(supplierKeyword)) return;
+    const mJenis = String(master.jenisBayar || "").toUpperCase().trim();
+    const mSupplier = String(master.supplier || "").toUpperCase().trim();
+    const mKodeSupp = String(master.kodeSupplier || "").toUpperCase().trim();
 
-    // Menggunakan totalNominal yang sudah berupa nilai Netto teragregasi
+    if (filterJenis !== "ALL" && !mJenis.includes(filterJenis)) {
+      return;
+    }
+
+    if (
+      supplierKeyword !== "" &&
+      !mSupplier.includes(supplierKeyword) &&
+      !mKodeSupp.includes(supplierKeyword)
+    ) {
+      return;
+    }
+
     const netNominal = Number(master.totalNominal || 0);
     grandTotal += netNominal;
     count++;
 
     let badgeColor = "text-gray-400 border-gray-500/30 bg-gray-500/10";
-    const status = (master.status || "").toUpperCase();
-    if (status === "LUNAS" || status === "CAIR") badgeColor = "text-emerald-400 border-emerald-500/30 bg-emerald-500/10";
-    else if (status === "PROSES") badgeColor = "text-cyan-400 border-cyan-500/30 bg-cyan-500/10";
-    else if (status === "BEREDAR") badgeColor = "text-slate-400 border-slate-500/30 bg-slate-500/10";
+    const stUpper = String(master.status || "").toUpperCase().trim();
+    if (stUpper === "LUNAS" || stUpper === "CAIR") {
+      badgeColor = "text-emerald-400 border-emerald-500/30 bg-emerald-500/10";
+    } else if (stUpper === "PROSES") {
+      badgeColor = "text-cyan-400 border-cyan-500/30 bg-cyan-500/10";
+    } else if (stUpper === "BEREDAR") {
+      badgeColor = "text-slate-400 border-slate-500/30 bg-slate-500/10";
+    }
 
-    html += `<tr onclick="viewPaymentDetail('${master.idBayar || ''}')" class="border-b border-white/5 hover:bg-white/10 cursor-pointer transition-all">
+    const safeId = String(master.idBayar || "").replace(/'/g, "&#39;");
+    const safeSupp = String(master.supplier || "-").replace(/"/g, "&quot;");
+
+    html += `<tr onclick="viewPaymentDetail('${safeId}')" class="border-b border-white/5 hover:bg-white/10 cursor-pointer transition-all">
       <td class="p-2 font-bold text-cyan-400 font-sans">${master.idBayar || '-'}</td>
       <td class="p-2 text-[10px] leading-tight font-sans text-gray-400">
         <div class="grid grid-cols-2 gap-x-2">
@@ -16010,12 +16024,12 @@ function renderPaymentTable() {
         </div>
       </td>
       <td class="p-2 uppercase font-semibold text-white tracking-wider">
-        <div class="truncate max-w-[150px]" title="${master.supplier || ''}">${master.supplier || '-'}</div>
+        <div class="truncate max-w-[180px]" title="${safeSupp}">${master.supplier || '-'}</div>
         <div class="text-[8px] text-cyan-400 font-mono font-normal normal-case">${master.kodeSupplier || ''}</div>
       </td>
       <td class="p-2 text-slate-300 text-center font-medium text-[10px]">${master.jenisBayar || '-'}</td>
-      <td class="p-2 text-slate-400 text-center text-[10px] truncate" title="${master.bankSumber || '-'}">
-        ${master.bankSumber ? master.bankSumber.split('-').pop().trim() : '-'}
+      <td class="p-2 text-slate-400 text-center text-[10px] truncate" title="${String(master.bankSumber || '-').replace(/"/g, '&quot;')}">
+        ${master.bankSumber ? master.bankSumber.split('|').shift().trim() : '-'}
       </td>
       <td class="p-2 text-right font-bold text-white">${fmt(netNominal)}</td>
       <td class="p-2 text-center font-sans">
@@ -16039,31 +16053,39 @@ function renderPaymentTable() {
 }
 
 // ==========================================
-// 4. FUNGSI SWITCHER SUB-TAB METODE BAYAR
+// 3. FUNGSI SWITCHER SUB-TAB METODE BAYAR
 // ==========================================
 function setPaymentReportMode(mode) {
-  const modeNormalized = mode.toLowerCase();
-  currentPayMethodMode = modeNormalized; 
-  
-  ['btnPayAll', 'btnPayTransfer', 'btnPayGiro'].forEach(b => {
-    const el = document.getElementById(b);
-    if(el) el.className = "matrix-btn inactive !text-[9px] !px-3.5 !py-1";
+  const modeNormalized = String(mode || "all").toLowerCase().trim();
+  currentPayMethodMode = modeNormalized;
+
+  ['btnPayAll', 'btnPayTransfer', 'btnPayGiro'].forEach(btnId => {
+    const el = document.getElementById(btnId);
+    if (el) el.className = "matrix-btn inactive !text-[9px] !px-3.5 !py-1";
   });
-  
-  if (modeNormalized === 'all') document.getElementById('btnPayAll').className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
-  if (modeNormalized === 'transfer') document.getElementById('btnPayTransfer').className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
-  if (modeNormalized === 'giro') document.getElementById('btnPayGiro').className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
-  
+
+  if (modeNormalized === 'all') {
+    const el = document.getElementById('btnPayAll');
+    if (el) el.className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
+  } else if (modeNormalized === 'transfer') {
+    const el = document.getElementById('btnPayTransfer');
+    if (el) el.className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
+  } else if (modeNormalized === 'giro') {
+    const el = document.getElementById('btnPayGiro');
+    if (el) el.className = "matrix-btn active !text-[9px] !px-3.5 !py-1";
+  }
+
   renderPaymentTable();
 }
+
 // ==========================================
-// 5. FUNGSI SWEETALERT MODAL: DETAIL INVOICE
+// 4. FUNGSI SWEETALERT MODAL: DETAIL INVOICE
 // ==========================================
 function viewPaymentDetail(idBayar) {
   const target = rawPaymentDataResult.find(item => item.idBayar === idBayar);
   if (!target) return;
 
-  const fmt = (num) => "Rp " + Number(num).toLocaleString('id-ID');
+  const fmt = (num) => "Rp " + Number(num || 0).toLocaleString('id-ID');
   let detailRows = "";
   target.detailInvoices.forEach((inv, i) => {
     detailRows += `
@@ -16084,8 +16106,8 @@ function viewPaymentDetail(idBayar) {
       <div class="text-left text-xs space-y-1 border-b border-white/10 pb-2 mb-2 font-sans text-gray-300">
         <div><span class="font-bold text-gray-400">Supplier:</span> <span class="text-white uppercase font-black">${target.supplier}</span></div>
         <div class="grid grid-cols-2 gap-1 text-[11px]">
-          <div><span class="font-bold text-gray-400">Est. Bayar:</span> ${target.tglEstBayar}</div>
-          <div><span class="font-bold text-gray-400">Transaksi:</span> ${target.jenisBayar} (${target.bankSumber || '-'})</div>
+          <div><span class="font-bold text-gray-400">Est. Bayar:</span> ${target.tglEstBayar || '-'}</div>
+          <div><span class="font-bold text-gray-400">Transaksi:</span> ${target.jenisBayar || '-'} (${target.bankSumber || '-'})</div>
         </div>
         <div class="grid grid-cols-2 gap-1 text-[11px] pt-1">
           <div><span class="font-bold text-gray-400">Potongan:</span> ${fmt(target.potongan)}</div>
@@ -16115,16 +16137,25 @@ function viewPaymentDetail(idBayar) {
     confirmButtonColor: '#475569'
   });
 }
+
 // ==========================================
 // 5. FUNGSI RESET PENCARIAN FORM
 // ==========================================
 function clearPaymentSearch() {
-  document.getElementById("paySDate").value = "";
-  document.getElementById("payEDate").value = "";
-  document.getElementById("payStatus").value = "all";
-  document.getElementById("searchPaySupplier").value = "";
-  document.getElementById("paymentSearchResult").innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400 font-sans">Silakan tentukan rentang tanggal estimasi bayar dan klik Tampilkan.</td></tr>`;
-  document.getElementById("paymentSearchFooter").innerHTML = "";
+  const sDateEl = document.getElementById("paySDate");
+  const eDateEl = document.getElementById("payEDate");
+  const statusEl = document.getElementById("payStatus");
+  const suppEl = document.getElementById("searchPaySupplier");
+  const tbody = document.getElementById("paymentSearchResult");
+  const tfoot = document.getElementById("paymentSearchFooter");
+
+  if (sDateEl) sDateEl.value = "";
+  if (eDateEl) eDateEl.value = "";
+  if (statusEl) statusEl.value = "all";
+  if (suppEl) suppEl.value = "";
+  if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400 font-sans">Silakan tentukan rentang tanggal estimasi bayar dan klik Tampilkan.</td></tr>`;
+  if (tfoot) tfoot.innerHTML = "";
+
   rawPaymentDataResult = [];
   currentPayMethodMode = "all";
 }
@@ -16132,142 +16163,144 @@ function clearPaymentSearch() {
 // ==========================================
 // 6. FUNGSI EDIT TANGGAL STATUS (SYNC DATA_BAYAR & DATA_BELI)
 // ==========================================
-async function editStatusDate(id, status, currentTanggal) {
-    const stClean = String(status || '').trim().toLowerCase();
-    
-    // Jika status masih Draft, abaikan
-    if (stClean.includes('draft')) {
-        return; 
+async function editStatusDate(id, status, currentTanggal, triggerEl = null) {
+  const stClean = String(status || '').trim().toLowerCase();
+  if (stClean.includes('draft')) return;
+
+  let formattedDate = "";
+  if (currentTanggal && currentTanggal !== "-") {
+    const cleanDateStr = String(currentTanggal).substring(0, 10);
+    const parts = cleanDateStr.split(/[\/\-\s]/);
+    if (parts.length >= 3) {
+      if (parts[0].length === 4) {
+        formattedDate = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      } else {
+        formattedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    } else {
+      formattedDate = cleanDateStr;
+    }
+  }
+
+  const activeElement = triggerEl || (typeof event !== 'undefined' && event ? event.currentTarget : null);
+
+  const result = await Swal.fire({
+    title: `<span class="text-cyan-400 text-xs font-black uppercase">Edit Tanggal (${status})</span>`,
+    html: `
+      <div class="flex flex-col items-center justify-center p-2">
+        <label class="text-[10px] text-gray-400 font-bold mb-2 uppercase tracking-wide">Pilih Tanggal Baru (Format: YYYY-MM-DD):</label>
+        <input type="date" id="swalNewDate" value="${formattedDate}" class="bg-[#14161a] border border-cyan-500/40 rounded-lg px-4 py-2 text-white font-mono text-sm focus:outline-none focus:border-cyan-400 shadow-inner w-full text-center cursor-pointer">
+      </div>
+    `,
+    background: '#1a1d23',
+    color: '#ffffff',
+    showCancelButton: true,
+    confirmButtonText: 'Simpan',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#06b6d4',
+    cancelButtonColor: '#334155',
+    customClass: {
+      popup: 'rounded-xl border border-white/10 shadow-2xl',
+      confirmButton: 'text-[10px] font-black uppercase tracking-wider px-4 py-2 rounded-lg',
+      cancelButton: 'text-[10px] font-bold uppercase tracking-wider px-4 py-2 rounded-lg'
+    },
+    preConfirm: () => {
+      const newDate = document.getElementById('swalNewDate')?.value;
+      if (!newDate) {
+        Swal.showValidationMessage('Tanggal wajib dipilih!');
+        return false;
+      }
+      return newDate;
+    }
+  });
+
+  if (!result.isConfirmed) return;
+
+  const updatedDate = result.value;
+  if (activeElement) activeElement.style.opacity = "0.4";
+
+  try {
+    let dbColumn = '';
+    if (stClean.includes('proses')) {
+      dbColumn = 'tanggal_proses';
+    } else if (stClean.includes('edar') || stClean.includes('beredar')) {
+      dbColumn = 'tanggal_edar';
+    } else if (stClean.includes('lunas') || stClean.includes('cair')) {
+      dbColumn = 'tanggal_lunas';
+    } else if (stClean.includes('estimasi') || stClean.includes('tempo')) {
+      dbColumn = 'estimasi_bayar';
     }
 
-    let formattedDate = "";
-    if (currentTanggal && currentTanggal !== "-") {
-        const cleanDateStr = currentTanggal.substring(0, 10);
-        const parts = cleanDateStr.split(/[\/\-\s]/);
-        if (parts.length >= 3) {
-            if (parts[0].length === 4) {
-                formattedDate = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
-            } else {
-                formattedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-            }
-        } else {
-            formattedDate = cleanDateStr;
-        }
+    if (!dbColumn) {
+      throw new Error("Status tidak valid untuk update tanggal.");
     }
 
-    const activeElement = event ? event.currentTarget : null;
+    const { data: bayarRows, error: fetchBayarErr } = await dbClient
+      .from('Data_Bayar')
+      .select('no_invoice')
+      .eq('id_bayar', id);
+
+    if (fetchBayarErr) throw new Error("Gagal ambil relasi bayar: " + fetchBayarErr.message);
+
+    const listInvNo = (bayarRows || []).map(r => r.no_invoice).filter(Boolean);
+
+    const { error: updateBayarErr } = await dbClient
+      .from('Data_Bayar')
+      .update({ [dbColumn]: updatedDate })
+      .eq('id_bayar', id);
+
+    if (updateBayarErr) throw new Error("Gagal update Data_Bayar: " + updateBayarErr.message);
+
+    if (listInvNo.length > 0) {
+      const { error: updateBeliErr } = await dbClient
+        .from('Data_Beli')
+        .update({ [dbColumn]: updatedDate })
+        .in('invbeli', listInvNo);
+
+      if (updateBeliErr) throw new Error("Gagal update Data_Beli: " + updateBeliErr.message);
+    }
+
+    if (activeElement) {
+      activeElement.style.opacity = "1";
+      activeElement.innerText = updatedDate;
+    }
 
     Swal.fire({
-        title: `<span class="text-cyan-400 text-xs font-black uppercase">Edit Tanggal (${status})</span>`,
-        html: `
-            <div class="flex flex-col items-center justify-center p-2">
-                <label class="text-[10px] text-gray-400 font-bold mb-2 uppercase tracking-wide">Pilih Tanggal Baru (Format: YYYY-MM-DD):</label>
-                <input type="date" id="swalNewDate" value="${formattedDate}" class="bg-[#14161a] border border-cyan-500/40 rounded-lg px-4 py-2 text-white font-mono text-sm focus:outline-none focus:border-cyan-400 shadow-inner w-full text-center cursor-pointer">
-            </div>
-        `,
-        background: '#1a1d23',
-        color: '#ffffff',
-        showCancelButton: true,
-        confirmButtonText: 'Simpan',
-        cancelButtonText: 'Batal',
-        confirmButtonColor: '#06b6d4',
-        cancelButtonColor: '#334155',
-        customClass: {
-            popup: 'rounded-xl border border-white/10 shadow-2xl',
-            confirmButton: 'text-[10px] font-black uppercase tracking-wider px-4 py-2 rounded-lg',
-            cancelButton: 'text-[10px] font-bold uppercase tracking-wider px-4 py-2 rounded-lg'
-        },
-        preConfirm: () => {
-            const newDate = document.getElementById('swalNewDate').value;
-            if (!newDate) {
-                Swal.showValidationMessage('Tanggal wajib dipilih!');
-            }
-            return newDate;
-        }
-    }).then(async (result) => {
-        if (result.isConfirmed) {
-            const updatedDate = result.value; // Format murni "YYYY-MM-DD"
-
-            if (activeElement) activeElement.style.opacity = "0.4";
-
-            try {
-                // Tentukan kolom database secara presisi berdasarkan status
-                let dbColumn = '';
-                if (stClean.includes('proses')) {
-                    dbColumn = 'tanggal_proses';
-                } else if (stClean.includes('edar') || stClean.includes('beredar')) {
-                    dbColumn = 'tanggal_edar';
-                } else if (stClean.includes('lunas') || stClean.includes('cair')) {
-                    dbColumn = 'tanggal_lunas';
-                } else if (stClean.includes('estimasi') || stClean.includes('tempo')) {
-                    dbColumn = 'estimasi_bayar';
-                }
-
-                if (!dbColumn) {
-                    throw new Error("Status tidak valid untuk update tanggal.");
-                }
-
-                console.log(`[DEBUG] Update massal kolom ${dbColumn} = ${updatedDate} untuk id_bayar: ${id}`);
-
-                // 1. Ambil SEMUA "no_invoice" dari Data_Bayar berdasarkan id_bayar
-                const { data: bayarRows, error: fetchBayarErr } = await dbClient
-                    .from('Data_Bayar')
-                    .select('no_invoice')
-                    .eq('id_bayar', id);
-
-                if (fetchBayarErr) throw new Error("Gagal ambil relasi bayar: " + fetchBayarErr.message);
-
-                const listInvNo = (bayarRows || []).map(r => r.no_invoice).filter(Boolean);
-
-                // 2. Update SEMUA baris di tabel Data_Bayar berdasarkan id_bayar
-                const { error: updateBayarErr } = await dbClient
-                    .from('Data_Bayar')
-                    .update({ [dbColumn]: updatedDate })
-                    .eq('id_bayar', id);
-
-                if (updateBayarErr) throw new Error("Gagal update Data_Bayar: " + updateBayarErr.message);
-
-                // 3. Update SEMUA baris di tabel Data_Beli berdasarkan invbeli = no_invoice
-                if (listInvNo.length > 0) {
-                    const { error: updateBeliErr } = await dbClient
-                        .from('Data_Beli')
-                        .update({ [dbColumn]: updatedDate })
-                        .in('invbeli', listInvNo);
-
-                    if (updateBeliErr) throw new Error("Gagal update Data_Beli: " + updateBeliErr.message);
-                }
-
-                if (activeElement) {
-                    activeElement.style.opacity = "1";
-                    activeElement.innerText = updatedDate;
-                }
-
-                Swal.fire({ icon: 'success', title: 'Berhasil', text: 'Tanggal berhasil diperbarui ke Data_Bayar & Data_Beli', timer: 1000, showConfirmButton: false, background: '#1a1d23', color: '#ffffff' });
-                
-                // Perbarui data secara lokal di memori agar tabel langsung merefleksikan perubahan tanpa memicu error filter
-                if (typeof rawPaymentDataResult !== 'undefined' && Array.isArray(rawPaymentDataResult)) {
-                    const targetMaster = rawPaymentDataResult.find(item => item.idBayar === id);
-                    if (targetMaster) {
-                        if (dbColumn === 'tanggal_proses') targetMaster.tglProses = updatedDate;
-                        if (dbColumn === 'tanggal_edar') targetMaster.tglEdar = updatedDate;
-                        if (dbColumn === 'tanggal_lunas') targetMaster.tglLunas = updatedDate;
-                        if (dbColumn === 'estimasi_bayar') targetMaster.tglEstBayar = updatedDate;
-                    }
-                    if (typeof renderPaymentTable === 'function') {
-                        renderPaymentTable();
-                    }
-                } else if (typeof loadDaftarPembayaran === 'function') {
-                    loadDaftarPembayaran();
-                }
-
-            } catch (err) {
-                if (activeElement) activeElement.style.opacity = "1";
-                console.error("[GAGAL UPDATE TANGGAL]:", err);
-                Swal.fire({ icon: 'error', title: 'Gagal Update', text: err.message, background: '#1a1d23', color: '#ffffff' });
-            }
-        }
+      icon: 'success',
+      title: 'Berhasil',
+      text: 'Tanggal berhasil diperbarui ke Data_Bayar & Data_Beli',
+      timer: 1000,
+      showConfirmButton: false,
+      background: '#1a1d23',
+      color: '#ffffff'
     });
+
+    if (Array.isArray(rawPaymentDataResult)) {
+      const targetMaster = rawPaymentDataResult.find(item => item.idBayar === id);
+      if (targetMaster) {
+        if (dbColumn === 'tanggal_proses') targetMaster.tglProses = updatedDate;
+        if (dbColumn === 'tanggal_edar') targetMaster.tglEdar = updatedDate;
+        if (dbColumn === 'tanggal_lunas') targetMaster.tglLunas = updatedDate;
+        if (dbColumn === 'estimasi_bayar') targetMaster.tglEstBayar = updatedDate;
+      }
+      renderPaymentTable();
+    } else if (typeof loadDaftarPembayaran === 'function') {
+      loadDaftarPembayaran();
+    }
+
+  } catch (err) {
+    if (activeElement) activeElement.style.opacity = "1";
+    console.error("[GAGAL UPDATE TANGGAL]:", err);
+    Swal.fire({ icon: 'error', title: 'Gagal Update', text: err.message, background: '#1a1d23', color: '#ffffff' });
+  }
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  const suppInput = document.getElementById("searchPaySupplier");
+  if (suppInput) {
+    suppInput.addEventListener("input", () => renderPaymentTable());
+  }
+});
 // ==========================================
 // 7. FUNGSI EXPORT (EXCEL & PDF)
 // ==========================================
