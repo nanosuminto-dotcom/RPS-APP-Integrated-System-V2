@@ -12305,7 +12305,7 @@ function sortData(column) {
   renderTable(currentFilteredData);
 }
 
-// --- B. RENDERING BARIS TABEL & PAGINATION (FULL VIEW SAAT FILTER/SEARCH) ---
+// --- B. RENDERING BARIS TABEL & PAGINATION (TETAP PER HALAMAN, KECUALI SAAT MENCARI) ---
 function renderTable(data) {
   const tbody = document.getElementById('pembayaranTableBody');
   if (!tbody) return;
@@ -12346,17 +12346,14 @@ function renderTable(data) {
     });
   }
 
+  // Khusus saat pencarian (#paySearch) diisi, tampilkan semua hasil tanpa batasan halaman
   const sText = document.getElementById('paySearch')?.value.toLowerCase().trim() || "";
-  const fBul  = document.getElementById('fBulan')?.value || "";
-  const fSup  = document.getElementById('fSuppCode')?.value.toLowerCase().trim() || "";
-  const fJen  = document.getElementById('fJenis')?.value || "";
-  const fSta  = document.getElementById('fStatus')?.value || "";
-  const isFiltering = sText !== "" || fBul !== "" || fSup !== "" || fJen !== "" || fSta !== "";
+  const isSearching = sText !== "";
 
   const total = sortedData.length;
 
-  const start = isFiltering ? 0 : (paymentCurrentPage - 1) * paymentPageSize;
-  const end = isFiltering ? total : Math.min(start + paymentPageSize, total);
+  const start = isSearching ? 0 : (paymentCurrentPage - 1) * paymentPageSize;
+  const end = isSearching ? total : Math.min(start + paymentPageSize, total);
   const dataToDisplay = sortedData.slice(start, end);
 
   const elRange = document.getElementById('paymentRange');
@@ -12366,13 +12363,13 @@ function renderTable(data) {
   if (elRange) elRange.innerText = `${total > 0 ? start + 1 : 0}-${end}`;
   if (elTotal) elTotal.innerText = total;
 
-  const totalPages = isFiltering ? 1 : (Math.ceil(total / paymentPageSize) || 1);
-  if (elPageInfo) elPageInfo.innerText = isFiltering ? `1 / 1 (Semua Ditampilkan)` : `${paymentCurrentPage} / ${totalPages}`;
+  const totalPages = isSearching ? 1 : (Math.ceil(total / paymentPageSize) || 1);
+  if (elPageInfo) elPageInfo.innerText = isSearching ? `1 / 1 (Hasil Pencarian)` : `${paymentCurrentPage} / ${totalPages}`;
 
   const btnPrev = document.getElementById('btnPaymentPrev');
   const btnNext = document.getElementById('btnPaymentNext');
-  if (btnPrev) btnPrev.disabled = isFiltering || (paymentCurrentPage === 1);
-  if (btnNext) btnNext.disabled = isFiltering || (end >= total || total === 0);
+  if (btnPrev) btnPrev.disabled = isSearching || (paymentCurrentPage === 1);
+  if (btnNext) btnNext.disabled = isSearching || (end >= total || total === 0);
 
   if (!dataToDisplay || dataToDisplay.length === 0) {
     tbody.innerHTML = '<tr><td colspan="10" class="p-8 text-center text-rose-400 font-bold uppercase text-[10px]">Data Tidak Ditemukan</td></tr>';
