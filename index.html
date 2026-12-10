@@ -19898,20 +19898,11 @@ function prosesImportPos() {
 }
 
 // ==========================================
-// EXPORT PDF / CETAK (TANPA GOOGLE APPS SCRIPT)
+// EXPORT PDF / CETAK (HEADER DINAMIS PROFIL & LOGO BASE64)
 // ==========================================
-function exportPdfLogistikAnalysis() {
+async function exportPdfLogistikAnalysis() {
   const elementTable = document.getElementById('tab-logistikAnalysis');
   if (!elementTable) return;
-
-  let clone = elementTable.cloneNode(true);
-  let searchInput = clone.querySelector('#logAnalysisSearch');
-  let buttons = clone.querySelectorAll('button');
-  if (searchInput) searchInput.remove();
-  buttons.forEach(btn => btn.remove());
-
-  const existingLogoEl = document.querySelector('img[alt*="Logo" i], #appLogo, .brand-logo img');
-  const logoSrc = existingLogoEl ? existingLogoEl.src : '';
 
   let printWindow = window.open('', '_blank');
   if (!printWindow) {
@@ -19925,9 +19916,73 @@ function exportPdfLogistikAnalysis() {
     return;
   }
 
-  let titleText = `LOGISTIK ANALYSIS (${getActiveLogistikYear()})`;
-  let userText = typeof namaUser !== 'undefined' ? namaUser : 'Admin';
-  let nowText = new Date().toLocaleString('id-ID');
+  let clone = elementTable.cloneNode(true);
+  let searchInput = clone.querySelector('#logAnalysisSearch');
+  let buttons = clone.querySelectorAll('button');
+  if (searchInput) searchInput.remove();
+  buttons.forEach(btn => btn.remove());
+
+  // 1. Ambil nama PT/profil secara dinamis dari tabel 'profil' Supabase
+  let namaPtDinamis = "PT. RITEL PERKAKAS SOLUSINDO";
+  try {
+    if (typeof DB_URL !== 'undefined' && typeof DB_KEY !== 'undefined') {
+      const profRes = await fetch(`${DB_URL}/rest/v1/profil?select=namaprofil`, {
+        headers: {
+          "apikey": DB_KEY,
+          "Authorization": `Bearer ${DB_KEY}`,
+          "Content-Type": "application/json"
+        }
+      });
+      if (profRes.ok) {
+        const dataProfil = await profRes.json();
+        if (dataProfil && dataProfil.length > 0 && dataProfil[0].namaprofil) {
+          namaPtDinamis = dataProfil[0].namaprofil.toString().trim();
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("Gagal mengambil profil perusahaan dari Supabase:", err);
+  }
+
+  // 2. Ambil file logo dari Supabase Storage ('logo/logo.jpg') lalu konversi ke Base64
+  let logoBase64 = null;
+  try {
+    if (typeof dbClient !== 'undefined' && dbClient?.storage) {
+      const { data, error } = await dbClient.storage.from('logo').download('logo.jpg');
+      if (!error && data) {
+        logoBase64 = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.readAsDataURL(data);
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("Gagal memuat logo dari Supabase Storage:", e);
+  }
+
+  // Fallback logo jika download Storage gagal
+  if (!logoBase64) {
+    const existingLogoEl = document.querySelector('img[alt*="Logo" i], #appLogo, .brand-logo img');
+    if (existingLogoEl && existingLogoEl.src) {
+      logoBase64 = existingLogoEl.src;
+    }
+  }
+
+  const activeYear = typeof getActiveLogistikYear === 'function'
+    ? getActiveLogistikYear()
+    : String(new Date().getFullYear());
+
+  let titleText = `LOGISTIK ANALYSIS (${activeYear})`;
+  let userText = document.getElementById('navUserName')?.innerText?.trim()
+    || (typeof namaUser !== 'undefined' ? namaUser : 'Admin');
+  let nowText = new Date().toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 
   printWindow.document.write(`
     <!DOCTYPE html>
@@ -19954,11 +20009,11 @@ function exportPdfLogistikAnalysis() {
       </head>
       <body>
         <div class="header-print-wrapper">
-          ${logoSrc ? `<div class="header-logo"><img src="${logoSrc}" style="width:100%;"></div>` : ''}
+          ${logoBase64 ? `<div class="header-logo"><img src="${logoBase64}" style="width:100%;"></div>` : ''}
           <div class="header-text">
-            <h1 class="pt-name">PT. RITEL PERKAKAS SOLUSINDO</h1>
+            <h1 class="pt-name">${namaPtDinamis}</h1>
             <div class="report-title">${titleText}</div>
-            <div class="meta-info">User: ${userText} | Dicetak: ${nowText}</div>
+            <div class="meta-info">Periode: ${activeYear} | User: ${userText} | Dicetak: ${nowText}</div>
           </div>
         </div>
         <div>${clone.innerHTML}</div>
