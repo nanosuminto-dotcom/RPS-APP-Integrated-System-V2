@@ -19420,6 +19420,20 @@ let rawLogistikAnalysis = { po: [], beli: [], pos: [] };
 let currentLogAnalysisSortField = 'supplier';
 let currentLogAnalysisSortAsc = true;
 
+function getActiveLogistikYear() {
+  if (typeof window.tahunAktif !== 'undefined' && String(window.tahunAktif).trim() !== '') {
+    return String(window.tahunAktif).trim().slice(0, 4);
+  }
+  return String(new Date().getFullYear());
+}
+
+function isCurrentYearDateYYYYMMDD(dateVal, targetYear = getActiveLogistikYear()) {
+  if (dateVal === undefined || dateVal === null) return false;
+  const s = String(dateVal).trim();
+  // Format diharapkan YYYY-MM-DD (atau timestamp ISO yang diawali YYYY-MM-)
+  return /^\d{4}-\d{2}-\d{2}/.test(s) && s.startsWith(`${targetYear}-`);
+}
+
 function pickNumber(row, keys = []) {
   for (const k of keys) {
     if (row && row[k] !== undefined && row[k] !== null && row[k] !== '') {
@@ -19464,9 +19478,10 @@ async function fetchAllSupabaseTable(tableName) {
 
 // Panggil fungsi ini saat menu/tab Logistik Analysis dibuka
 async function loadLogistikAnalysisModule() {
+  const activeYear = getActiveLogistikYear();
   const tbody = document.getElementById('logistikAnalysisTableBody');
   if (tbody) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center p-6 text-cyan-400 italic">Mengambil data dari Supabase (datapos)...</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center p-6 text-cyan-400 italic">Mengambil data dari Supabase (Tahun ${activeYear})...</td></tr>`;
   }
 
   try {
@@ -19489,17 +19504,25 @@ async function loadLogistikAnalysisModule() {
       console.warn('Tabel Data_Beli tidak dimuat / tidak ditemukan:', e.message);
     }
 
+    // 3. Filter Data_PO berdasarkan tglpo tahun berjalan (YYYY-MM-DD)
+    const filteredPoRows = (poRows || []).filter(r => isCurrentYearDateYYYYMMDD(r.tglpo, activeYear));
+
+    // 4. Filter Data_Beli berdasarkan tglinvbeli tahun berjalan (YYYY-MM-DD)
+    const filteredBeliRows = (beliRows || []).filter(r => isCurrentYearDateYYYYMMDD(r.tglinvbeli, activeYear));
+
     if (posRows.length > 0) console.log('Sample row datapos:', posRows[0]);
-    if (poRows.length > 0) console.log('Sample row Data_PO:', poRows[0]);
-    if (beliRows.length > 0) console.log('Sample row Data_Beli:', beliRows[0]);
+    if (filteredPoRows.length > 0) console.log(`Sample row Data_PO (${activeYear}):`, filteredPoRows[0]);
+    if (filteredBeliRows.length > 0) console.log(`Sample row Data_Beli (${activeYear}):`, filteredBeliRows[0]);
 
     rawLogistikAnalysis = {
-      po: (poRows || []).map(r => ({
+      po: filteredPoRows.map(r => ({
         supplier: r.namalog || r.supplier || r.nama_supp || '',
+        tglpo: r.tglpo || '',
         nilai: pickNumber(r, ['nompo', 'total_po', 'nilai', 'nominal', 'jumlah'])
       })),
-      beli: (beliRows || []).map(r => ({
+      beli: filteredBeliRows.map(r => ({
         supplier: r.namalog || r.supplier || r.nama_supp || '',
+        tglinvbeli: r.tglinvbeli || '',
         totalBeli: pickNumber(r, ['nombeli', 'total_beli', 'nilaibeli', 'nominal', 'jumlah'])
       })),
       pos: (posRows || []).map(r => ({
@@ -19560,7 +19583,7 @@ function renderLogistikAnalysisTable() {
       supplierMap[key] = {
         supplier: cleanName,
         totalPO: 0,
-        totalBeli: 0,      // Akumulasi Data_Beli -> nombeli
+        totalBeli: 0,      // Akumulasi Data_Beli -> nombeli (tahun berjalan)
         totalQtyPOS: 0,    // datapos -> Qty
         totalPOS_Beli: 0,  // datapos -> nilaibeli
         totalPOS_Jual: 0   // datapos -> nilaipos
@@ -19578,14 +19601,14 @@ function renderLogistikAnalysisTable() {
     entry.totalPOS_Jual += pickNumber(item, ['posD', 'nilaipos']);
   });
 
-  // 2. Acuan namalog dari `Data_Beli` -> akumulasi nombeli
+  // 2. Acuan namalog dari `Data_Beli` -> akumulasi nombeli (tahun berjalan)
   (rawLogistikAnalysis.beli || []).forEach(item => {
     const entry = ensureSupplierByNamalog(item.supplier);
     if (!entry) return;
     entry.totalBeli += pickNumber(item, ['totalBeli', 'nombeli', 'total_beli', 'nilaibeli']);
   });
 
-  // 3. Acuan namalog dari `Data_PO` -> akumulasi nompo
+  // 3. Acuan namalog dari `Data_PO` -> akumulasi nompo (tahun berjalan)
   (rawLogistikAnalysis.po || []).forEach(item => {
     const entry = ensureSupplierByNamalog(item.supplier);
     if (!entry) return;
@@ -19902,7 +19925,7 @@ function exportPdfLogistikAnalysis() {
     return;
   }
 
-  let titleText = "LOGISTIK ANALYSIS";
+  let titleText = `LOGISTIK ANALYSIS (${getActiveLogistikYear()})`;
   let userText = typeof namaUser !== 'undefined' ? namaUser : 'Admin';
   let nowText = new Date().toLocaleString('id-ID');
 
@@ -20020,9 +20043,7 @@ function exportExcelLogistikAnalysis() {
         const totalBeli = beliBySupp[k] || 0;
         const nilaiBeliPos = Number(r.posC || r.nilaiBeli || 0);
         const nilaiPos = Number(r.posD || r.nilaiPos || 0);
-        // Rasio = (datapos.nilaibeli / akumulasi Data_Beli.nombeli) * 100%
         const rasio = totalBeli > 0 ? Number(((nilaiBeliPos / totalBeli) * 100).toFixed(1)) : 0;
-        // Margin = ((datapos.nilaipos - datapos.nilaibeli) / datapos.nilaipos) * 100%
         const margin = nilaiPos > 0 ? Number((((nilaiPos - nilaiBeliPos) / nilaiPos) * 100).toFixed(1)) : 0;
 
         dataRows.push({
@@ -20047,9 +20068,10 @@ function exportExcelLogistikAnalysis() {
       return;
     }
 
+    const activeYear = getActiveLogistikYear();
     let excelData = [
       ["PT. RITEL PERKAKAS SOLUSINDO"],
-      ["LAPORAN LOGISTIK ANALYSIS"],
+      [`LAPORAN LOGISTIK ANALYSIS (TAHUN ${activeYear})`],
       [`Dicetak oleh: ${typeof namaUser !== 'undefined' ? namaUser : 'Admin'} | Tanggal: ${new Date().toLocaleString('id-ID')}`],
       [],
       ["NO", "SUPPLIER", "TOTAL PO", "TOTAL BELI", "TOTAL POS", "RASIO PENJUALAN (%)", "MARGIN (%)"]
@@ -20100,7 +20122,7 @@ function exportExcelLogistikAnalysis() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Logistik Analysis");
 
-    XLSX.writeFile(wb, `Logistik_Analysis_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `Logistik_Analysis_${activeYear}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 
     Swal.fire({
       icon: 'success',
