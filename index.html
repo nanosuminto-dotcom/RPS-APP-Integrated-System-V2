@@ -4003,15 +4003,18 @@ body.light-mode .modal-box table td {
   </div>
 </div>
 <div id="tab-logistikAnalysis" class="hidden space-y-1.5 p-2">
-  <!-- Baris Filter & Tombol Aksi (Langsung naik ke atas merapat ke header utama) -->
-  <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+  <!-- Baris Filter & Tombol Aksi -->
+  <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
     <input type="text" id="logAnalysisSearch" oninput="renderLogistikAnalysisTable()" placeholder="Cari Nama Supplier..." class="md:col-span-2 bg-white/5 border border-white/10 px-3 py-1.5 rounded text-xs text-white outline-none focus:border-cyan-500">
+    <button onclick="syncNamalogLogistik()" class="bg-amber-600/80 hover:bg-amber-600 py-1.5 px-3 rounded text-xs font-bold text-white transition-all flex items-center justify-center gap-1.5">
+      <i class="fa fa-sync text-[10px]"></i> Sinkron Data
+    </button>
     <button onclick="pilihMenuExport()" class="bg-blue-600/80 hover:bg-blue-600 py-1.5 px-3 rounded text-xs font-bold text-white transition-all flex items-center justify-center gap-1.5">
-  <i class="fa fa-download text-[10px]"></i> Export Data
-</button>
+      <i class="fa fa-download text-[10px]"></i> Export Data
+    </button>
     <button onclick="openImportPos()" class="bg-emerald-600/80 hover:bg-emerald-600 py-1.5 px-3 rounded text-xs font-bold text-white transition-all flex items-center justify-center gap-1.5">
-  <i class="fa fa-file-excel text-[10px]"></i> Import Data
-</button>
+      <i class="fa fa-file-excel text-[10px]"></i> Import Data
+    </button>
   </div>
 
   <!-- Tabel Data -->
@@ -19412,6 +19415,923 @@ function renderSupplierAnalysisTable(rows, totals) {
       </td>
     </tr>
   `;
+}
+let rawLogistikAnalysis = { po: [], beli: [], pos: [] };
+let currentLogAnalysisSortField = 'supplier';
+let currentLogAnalysisSortAsc = true;
+
+function pickNumber(row, keys = []) {
+  for (const k of keys) {
+    if (row && row[k] !== undefined && row[k] !== null && row[k] !== '') {
+      const cleaned = typeof row[k] === 'string'
+        ? Number(String(row[k]).replace(/[^0-9.-]/g, ''))
+        : Number(row[k]);
+      if (!Number.isNaN(cleaned)) return cleaned;
+    }
+  }
+  return 0;
+}
+
+// Helper tarik semua baris dari tabel Supabase tanpa terpotong limit default 1000
+async function fetchAllSupabaseTable(tableName) {
+  let allRows = [];
+  let from = 0;
+  const step = 1000;
+  let hasMore = true;
+
+  while (hasMore) {
+    const { data, error } = await dbClient
+      .from(tableName)
+      .select('*')
+      .range(from, from + step - 1);
+
+    if (error) throw error;
+
+    if (Array.isArray(data) && data.length > 0) {
+      allRows = allRows.concat(data);
+      if (data.length < step) {
+        hasMore = false;
+      } else {
+        from += step;
+      }
+    } else {
+      hasMore = false;
+    }
+  }
+
+  return allRows;
+}
+
+// Panggil fungsi ini saat menu/tab Logistik Analysis dibuka
+async function loadLogistikAnalysisModule() {
+  const tbody = document.getElementById('logistikAnalysisTableBody');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center p-6 text-cyan-400 italic">Mengambil data dari Supabase (datapos)...</td></tr>';
+  }
+
+  try {
+    // 1. Ambil seluruh isi tabel datapos dari Supabase
+    const posRows = await fetchAllSupabaseTable('datapos');
+
+    // 2. Ambil Data_PO dan Data_Beli dari Supabase (opsional/aman jika tabel tersedia)
+    let poRows = [];
+    let beliRows = [];
+
+    try {
+      poRows = await fetchAllSupabaseTable('Data_PO');
+    } catch (e) {
+      console.warn('Tabel Data_PO tidak dimuat / tidak ditemukan:', e.message);
+    }
+
+    try {
+      beliRows = await fetchAllSupabaseTable('Data_Beli');
+    } catch (e) {
+      console.warn('Tabel Data_Beli tidak dimuat / tidak ditemukan:', e.message);
+    }
+
+    if (posRows.length > 0) console.log('Sample row datapos:', posRows[0]);
+    if (poRows.length > 0) console.log('Sample row Data_PO:', poRows[0]);
+    if (beliRows.length > 0) console.log('Sample row Data_Beli:', beliRows[0]);
+
+    rawLogistikAnalysis = {
+      po: (poRows || []).map(r => ({
+        supplier: r.namalog || r.supplier || r.nama_supp || '',
+        nilai: pickNumber(r, ['nompo', 'total_po', 'nilai', 'nominal', 'jumlah'])
+      })),
+      beli: (beliRows || []).map(r => ({
+        supplier: r.namalog || r.supplier || r.nama_supp || '',
+        totalBeli: pickNumber(r, ['nombeli', 'total_beli', 'nilaibeli', 'nominal', 'jumlah'])
+      })),
+      pos: (posRows || []).map(r => ({
+        supplier: r.namalog || '',
+        qty: pickNumber(r, ['Qty', 'qty']),
+        posC: pickNumber(r, ['nilaibeli', 'nilai_beli', 'beli']),
+        posD: pickNumber(r, ['nilaipos', 'nilai_pos', 'pos'])
+      }))
+    };
+
+    window.rawLogistikAnalysis = rawLogistikAnalysis;
+    renderLogistikAnalysisTable();
+
+  } catch (err) {
+    console.error('Gagal memuat datapos dari Supabase:', err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center p-6 text-rose-400 italic">Gagal memuat data: ${err.message || 'Unknown error'}</td></tr>`;
+    }
+  }
+}
+
+// Fungsi Sorting saat Header Tabel diklik
+function sortLogistikAnalysisTable(field) {
+  if (currentLogAnalysisSortField === field) {
+    currentLogAnalysisSortAsc = !currentLogAnalysisSortAsc;
+  } else {
+    currentLogAnalysisSortField = field;
+    currentLogAnalysisSortAsc = true;
+  }
+  renderLogistikAnalysisTable();
+}
+
+function renderLogistikAnalysisTable() {
+  const keyword = document.getElementById('logAnalysisSearch')
+    ? document.getElementById('logAnalysisSearch').value.toLowerCase().trim()
+    : '';
+  const tbody = document.getElementById('logistikAnalysisTableBody');
+  if (!tbody) return;
+
+  let supplierMap = {};
+
+  const cleanKey = (name) => {
+    if (!name) return '';
+    return String(name).replace(/\s+/g, ' ').trim().toLowerCase();
+  };
+
+  const ensureSupplier = (originalName) => {
+    if (!originalName) return;
+    let cleanName = String(originalName).replace(/\s+/g, ' ').trim();
+    let mapKey = cleanName.toLowerCase();
+    if (!supplierMap[mapKey]) {
+      supplierMap[mapKey] = {
+        supplier: cleanName,
+        totalPO: 0,
+        totalBeli: 0,
+        totalQtyPOS: 0,
+        totalPOS_C: 0,
+        totalPOS_D: 0
+      };
+    }
+  };
+
+  // 1. Akumulasi Data PO
+  (rawLogistikAnalysis.po || []).forEach(item => {
+    if (item.supplier) {
+      ensureSupplier(item.supplier);
+      let mapKey = cleanKey(item.supplier);
+      supplierMap[mapKey].totalPO += Number(item.nilai || 0);
+    }
+  });
+
+  // 2. Akumulasi Data Beli
+  (rawLogistikAnalysis.beli || []).forEach(item => {
+    if (item.supplier) {
+      ensureSupplier(item.supplier);
+      let mapKey = cleanKey(item.supplier);
+      supplierMap[mapKey].totalBeli += Number(item.totalBeli || 0);
+    }
+  });
+
+  // 3. Akumulasi Data POS dari Supabase `datapos` (namalog, Qty, nilaibeli, nilaipos)
+  (rawLogistikAnalysis.pos || []).forEach(item => {
+    if (item.supplier) {
+      ensureSupplier(item.supplier);
+      let mapKey = cleanKey(item.supplier);
+      supplierMap[mapKey].totalQtyPOS += Number(item.qty || 0);
+      supplierMap[mapKey].totalPOS_C += Number(item.posC || 0);
+      supplierMap[mapKey].totalPOS_D += Number(item.posD || 0);
+    }
+  });
+
+  let rowsArray = Object.values(supplierMap);
+
+  // Filter Pencarian
+  if (keyword) {
+    rowsArray = rowsArray.filter(r => r.supplier.toLowerCase().includes(keyword));
+  }
+
+  // Sorting Header
+  rowsArray.sort((a, b) => {
+    let valA, valB;
+    if (currentLogAnalysisSortField === 'supplier') {
+      valA = a.supplier.toLowerCase();
+      valB = b.supplier.toLowerCase();
+      return currentLogAnalysisSortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    } else {
+      if (currentLogAnalysisSortField === 'totalPO') { valA = a.totalPO; valB = b.totalPO; }
+      else if (currentLogAnalysisSortField === 'totalBeli') { valA = a.totalBeli; valB = b.totalBeli; }
+      else if (currentLogAnalysisSortField === 'totalPOS') { valA = a.totalPOS_D; valB = b.totalPOS_D; }
+      else if (currentLogAnalysisSortField === 'margin') {
+        let marginA = a.totalPOS_D > 0 ? ((a.totalPOS_D - a.totalPOS_C) / a.totalPOS_D) * 100 : 0;
+        let marginB = b.totalPOS_D > 0 ? ((b.totalPOS_D - b.totalPOS_C) / b.totalPOS_D) * 100 : 0;
+        valA = marginA; valB = marginB;
+      } else {
+        valA = 0; valB = 0;
+      }
+      return currentLogAnalysisSortAsc ? valA - valB : valB - valA;
+    }
+  });
+
+  if (rowsArray.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center p-6 text-gray-500 italic">Tidak ada data supplier yang ditemukan</td></tr>';
+    return;
+  }
+
+  let html = '';
+  rowsArray.forEach((r, index) => {
+    let ratioPenjualan = r.totalBeli > 0 ? (r.totalPOS_C / r.totalBeli) * 100 : 0;
+    let estimasiMargin = r.totalPOS_D > 0 ? ((r.totalPOS_D - r.totalPOS_C) / r.totalPOS_D) * 100 : 0;
+    let marginColor = estimasiMargin >= 0 ? 'text-emerald-400' : 'text-rose-400';
+
+    let fmtPosC = typeof fmt === 'function' ? fmt(r.totalPOS_C) : r.totalPOS_C.toLocaleString('id-ID');
+    let fmtPosD = typeof fmt === 'function' ? fmt(r.totalPOS_D) : r.totalPOS_D.toLocaleString('id-ID');
+
+    html += `
+      <tr class="border-b border-white/5 hover:bg-white/5 transition group cursor-pointer" data-pos-c="Rp ${fmtPosC}" data-pos-d="Rp ${fmtPosD}" data-pos-qty="${r.totalQtyPOS.toLocaleString('id-ID')}">
+        <td class="py-2 px-2 text-center text-white/60 font-mono text-xs w-10">${index + 1}</td>
+        <td class="py-2 px-3 font-bold text-white max-w-[120px] truncate shadow-[2px_0_5px_rgba(0,0,0,0.3)]" title="${r.supplier}">
+          ${r.supplier}
+        </td>
+        <td class="py-2 px-3 text-right font-mono text-cyan-300">Rp ${typeof fmt === 'function' ? fmt(r.totalPO) : r.totalPO.toLocaleString('id-ID')}</td>
+        <td class="py-2 px-3 text-right font-mono text-amber-300">Rp ${typeof fmt === 'function' ? fmt(r.totalBeli) : r.totalBeli.toLocaleString('id-ID')}</td>
+        <td class="py-2 px-3 text-right font-mono text-purple-300">Rp ${fmtPosD}</td>
+        <td class="py-2 px-3 text-right font-bold font-mono">
+          <span class="text-cyan-300">${ratioPenjualan.toFixed(1)}%</span> 
+          <span class="text-white/40 mx-1">|</span> 
+          <span class="${marginColor}">${estimasiMargin.toFixed(1)}%</span>
+        </td>
+      </tr>`;
+  });
+
+  tbody.innerHTML = html;
+}
+
+// --- FITUR DETAIL SUPPLIER (COMPACT VERSION) ---
+function showRowDetail(trElement) {
+  const tds = trElement.querySelectorAll('td');
+  if (tds.length < 6) return;
+
+  const no = tds[0].innerText.trim();
+  const supplier = tds[1].getAttribute('title') || tds[1].innerText.trim() || '-';
+  const totalPO = tds[2].innerText.trim();
+  const totalBeli = tds[3].innerText.trim();
+  const totalPosD = tds[4].innerText.trim();
+  const totalPosC = trElement.getAttribute('data-pos-c') || '-';
+  const totalPosQty = trElement.getAttribute('data-pos-qty') || '0';
+  const rasioMargin = tds[5].innerText.trim();
+
+  let detailHtml = `
+    <div style="text-align: left; font-size: 11px; line-height: 1.3;">
+      <div style="background: rgba(255,255,255,0.05); padding: 6px 8px; border-radius: 4px; margin-bottom: 6px;">
+        <span style="color: #94a3b8; font-size: 10px;">Supplier [${no}]:</span><br>
+        <strong style="color: #38bdf8; font-size: 12px; word-break: break-all;">${supplier}</strong>
+      </div>
+      <table style="width: 100%; font-size: 11px; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Total PO</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #fff; border: none !important;">${totalPO}</td>
+        </tr>
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Total Beli</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #fff; border: none !important;">${totalBeli}</td>
+        </tr>
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Qty POS</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #cbd5e1; border: none !important;">${totalPosQty}</td>
+        </tr>
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Nilai Beli POS (C)</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #c084fc; border: none !important;">${totalPosC}</td>
+        </tr>
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Nilai POS (D)</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #c084fc; border: none !important;">${totalPosD}</td>
+        </tr>
+        <tr>
+          <td style="padding: 3px 0; color: #94a3b8; border: none !important;">Rasio & Margin</td>
+          <td style="padding: 3px 0; text-align: right; font-family: monospace; color: #fff; border: none !important;">${rasioMargin}</td>
+        </tr>
+      </table>
+    </div>
+  `;
+
+  Swal.fire({
+    title: '<span style="font-size: 13px;">Detail Supplier</span>',
+    html: detailHtml,
+    background: '#1e252e',
+    color: '#fff',
+    confirmButtonText: 'Tutup',
+    confirmButtonColor: '#38bdf8',
+    width: '280px',
+    padding: '10px'
+  });
+}
+
+document.getElementById('logistikAnalysisTableBody')?.addEventListener('click', function(e) {
+  const tr = e.target.closest('tr');
+  if (tr && !tr.querySelector('td[colspan]')) {
+    showRowDetail(tr);
+  }
+});
+
+// ==========================================
+// IMPORT EXCEL KE SUPABASE TABEL `datapos` (ANTI-DUPLIKASI)
+// ==========================================
+let selectedFilePos = null;
+
+function handleFileSelectPos(input) {
+  if (input.files && input.files[0]) {
+    selectedFilePos = input.files[0];
+    const displayEl = document.getElementById('fileNameDisplayPos');
+    if (displayEl) displayEl.innerText = selectedFilePos.name;
+  }
+}
+
+function resetImportFilePos() {
+  selectedFilePos = null;
+  const fileEl = document.getElementById('fileImportPos');
+  const displayEl = document.getElementById('fileNameDisplayPos');
+  if (fileEl) fileEl.value = '';
+  if (displayEl) displayEl.innerText = 'Klik untuk pilih file Excel (Kolom A-D)';
+}
+
+function closeImportPos() {
+  document.getElementById('modalImportPos')?.classList.add('hidden');
+  resetImportFilePos();
+}
+
+function openImportPos() {
+  document.getElementById('modalImportPos')?.classList.remove('hidden');
+}
+
+function prosesImportPos() {
+  const fileInput = document.getElementById('fileImportPos');
+  if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'File Belum Dipilih',
+      text: 'Silakan pilih file Excel terlebih dahulu!',
+      confirmButtonColor: '#3085d6',
+      background: '#1e252e',
+      color: '#fff'
+    });
+    return;
+  }
+
+  Swal.fire({
+    title: 'Sedang Memproses...',
+    text: 'Harap tunggu, sistem sedang menyinkronkan data ke Supabase (datapos).',
+    allowOutsideClick: false,
+    background: '#1e252e',
+    color: '#fff',
+    didOpen: () => { Swal.showLoading(); }
+  });
+
+  const file = fileInput.files[0];
+  const reader = new FileReader();
+
+  reader.onload = async function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
+
+      // Agregasi baris Excel berdasarkan namalog agar tidak ada duplikat dalam file import
+      const aggregatedMap = {};
+      rows.slice(1).forEach(row => {
+        const rawSupp = row[0] ? String(row[0]).replace(/\s+/g, ' ').trim() : '';
+        if (!rawSupp) return;
+
+        const key = rawSupp.toLowerCase();
+        const qtyVal = Number(row[1]) || 0;
+        const beliVal = Number(row[2]) || 0;
+        const posVal = Number(row[3]) || 0;
+
+        if (!aggregatedMap[key]) {
+          aggregatedMap[key] = {
+            namalog: rawSupp,
+            Qty: 0,
+            nilaibeli: 0,
+            nilaipos: 0
+          };
+        }
+        aggregatedMap[key].Qty += qtyVal;
+        aggregatedMap[key].nilaibeli += beliVal;
+        aggregatedMap[key].nilaipos += posVal;
+      });
+
+      const payloadRows = Object.values(aggregatedMap);
+
+      if (payloadRows.length === 0) {
+        throw new Error('Tidak ada baris data supplier yang valid di file Excel.');
+      }
+
+      // Replace by Supplier (Anti-Duplikasi): hapus namalog yang akan di-update lalu insert baru
+      const supplierNames = payloadRows.map(item => item.namalog);
+      const chunkSize = 200;
+
+      for (let i = 0; i < supplierNames.length; i += chunkSize) {
+        const nameChunk = supplierNames.slice(i, i + chunkSize);
+        const { error: delErr } = await dbClient
+          .from('datapos')
+          .delete()
+          .in('namalog', nameChunk);
+
+        if (delErr) throw delErr;
+      }
+
+      for (let i = 0; i < payloadRows.length; i += chunkSize) {
+        const insertChunk = payloadRows.slice(i, i + chunkSize);
+        const { error: insErr } = await dbClient
+          .from('datapos')
+          .insert(insertChunk);
+
+        if (insErr) throw insErr;
+      }
+
+      closeImportPos();
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Import Berhasil',
+        html: `<div class="text-left text-sm">Berhasil memperbarui <b>${payloadRows.length}</b> supplier ke tabel <code>datapos</code> tanpa duplikat.</div>`,
+        background: '#1e252e',
+        color: '#fff',
+        confirmButtonColor: '#10b981',
+        timer: 4000
+      });
+
+      await loadLogistikAnalysisModule();
+
+    } catch (err) {
+      console.error('Gagal Import POS ke Supabase:', err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Import Gagal',
+        text: err.message,
+        background: '#1e252e',
+        color: '#fff'
+      });
+    }
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+// ==========================================
+// EXPORT PDF / CETAK (TANPA GOOGLE APPS SCRIPT)
+// ==========================================
+function exportPdfLogistikAnalysis() {
+  const elementTable = document.getElementById('tab-logistikAnalysis');
+  if (!elementTable) return;
+
+  let clone = elementTable.cloneNode(true);
+  let searchInput = clone.querySelector('#logAnalysisSearch');
+  let buttons = clone.querySelectorAll('button');
+  if (searchInput) searchInput.remove();
+  buttons.forEach(btn => btn.remove());
+
+  const existingLogoEl = document.querySelector('img[alt*="Logo" i], #appLogo, .brand-logo img');
+  const logoSrc = existingLogoEl ? existingLogoEl.src : '';
+
+  let printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Pop-up Diblokir',
+      text: 'Izinkan pop-up browser untuk mencetak laporan PDF.',
+      background: '#1e252e',
+      color: '#fff'
+    });
+    return;
+  }
+
+  let titleText = "LOGISTIK ANALYSIS";
+  let userText = typeof namaUser !== 'undefined' ? namaUser : 'Admin';
+  let nowText = new Date().toLocaleString('id-ID');
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>${titleText}</title>
+        <style>
+          @page { size: landscape; margin: 6mm; }
+          body { font-family: Arial, sans-serif; color: #000; font-size: 9px; margin: 0; padding: 4px; background: #fff; }
+          .header-print-wrapper { display: flex; align-items: center; border-bottom: 4px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+          .header-logo { width: 46px; margin-right: 14px; flex-shrink: 0; }
+          .header-text { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+          .pt-name { margin: 0 0 2px 0; font-size: 15px; font-weight: 900; text-transform: uppercase; line-height: 1.1; color: #000; }
+          .report-title { margin: 0 0 3px 0; font-size: 11px; font-weight: bold; text-transform: uppercase; line-height: 1.1; color: #333; }
+          .meta-info { margin: 0; font-size: 11px; font-weight: normal; color: #333; }
+          p, span, div, th, td, label { color: #000 !important; font-weight: normal; }
+          table { width: 100%; border-collapse: collapse; font-size: 8.5px; margin-top: 4px; }
+          thead { display: table-header-group !important; background: #eee !important; }
+          th, td { border: 1px solid #000 !important; padding: 4px 6px !important; text-align: left; }
+          th { background-color: #eee !important; font-weight: bold; text-transform: uppercase; }
+          .text-right { text-align: right; }
+          div[class*="max-h-"] { max-height: none !important; overflow: visible !important; }
+        </style>
+      </head>
+      <body>
+        <div class="header-print-wrapper">
+          ${logoSrc ? `<div class="header-logo"><img src="${logoSrc}" style="width:100%;"></div>` : ''}
+          <div class="header-text">
+            <h1 class="pt-name">PT. RITEL PERKAKAS SOLUSINDO</h1>
+            <div class="report-title">${titleText}</div>
+            <div class="meta-info">User: ${userText} | Dicetak: ${nowText}</div>
+          </div>
+        </div>
+        <div>${clone.innerHTML}</div>
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+  setTimeout(() => {
+    printWindow.focus();
+    printWindow.print();
+  }, 600);
+}
+
+// ==========================================
+// EXPORT EXCEL
+// ==========================================
+function exportExcelLogistikAnalysis() {
+  try {
+    if (typeof XLSX === 'undefined') {
+      Swal.fire({
+        icon: 'error',
+        title: 'Pustaka Belum Siap',
+        text: 'Library SheetJS (XLSX) belum dimuat di halaman ini.',
+        background: '#1e252e',
+        color: '#fff'
+      });
+      return;
+    }
+
+    let dataRows = [];
+    const trs = document.querySelectorAll('#logistikAnalysisTableBody tr');
+
+    if (trs.length > 0) {
+      trs.forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        if (tds.length >= 6) {
+          let parseCleanNum = (text) => {
+            let digits = text.replace(/\D/g, '');
+            return digits ? parseInt(digits, 10) : 0;
+          };
+
+          let fullText = tds[5].innerText.trim();
+          let rasioVal = 0;
+          let marginVal = 0;
+
+          let matches = fullText.match(/(-?\d+[.,]?\d*)\s*%/g);
+          if (matches && matches.length >= 1) {
+            rasioVal = parseFloat(matches[0].replace('%', '').replace(',', '.'));
+          }
+          if (matches && matches.length >= 2) {
+            marginVal = parseFloat(matches[1].replace('%', '').replace(',', '.'));
+          } else if (tds[6]) {
+            let matchMargin = tds[6].innerText.match(/(-?\d+[.,]?\d*)\s*%/);
+            if (matchMargin) {
+              marginVal = parseFloat(matchMargin[1].replace(',', '.'));
+            }
+          }
+
+          dataRows.push({
+            supplier: tds[1].getAttribute('title') || tds[1].innerText.trim(),
+            qty: parseCleanNum(tds[2].innerText),
+            nilaiBeli: parseCleanNum(tds[3].innerText),
+            nilaiPos: parseCleanNum(tds[4].innerText),
+            rasio: rasioVal,
+            margin: marginVal
+          });
+        }
+      });
+    }
+
+    if (dataRows.length === 0 && window.rawLogistikAnalysis && window.rawLogistikAnalysis.pos) {
+      window.rawLogistikAnalysis.pos.forEach(r => {
+        let nilaiBeli = Number(r.posC || r.nilaiBeli || 0);
+        let nilaiPos = Number(r.posD || r.nilaiPos || 0);
+        let rasio = nilaiBeli > 0 ? Number(((nilaiPos / nilaiBeli) * 100).toFixed(1)) : 0;
+        let margin = nilaiPos > 0 ? Number((((nilaiPos - nilaiBeli) / nilaiPos) * 100).toFixed(1)) : 0;
+
+        dataRows.push({
+          supplier: r.supplier || '-',
+          qty: Number(r.qty || 0),
+          nilaiBeli: nilaiBeli,
+          nilaiPos: nilaiPos,
+          rasio: rasio,
+          margin: margin
+        });
+      });
+    }
+
+    if (dataRows.length === 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Data Kosong',
+        text: 'Tidak ada data logistik yang dapat diexport saat ini.',
+        background: '#1e252e',
+        color: '#fff'
+      });
+      return;
+    }
+
+    let excelData = [
+      ["PT. RITEL PERKAKAS SOLUSINDO"],
+      ["LAPORAN LOGISTIK ANALYSIS"],
+      [`Dicetak oleh: ${typeof namaUser !== 'undefined' ? namaUser : 'Admin'} | Tanggal: ${new Date().toLocaleString('id-ID')}`],
+      [],
+      ["NO", "SUPPLIER", "TOTAL PO", "TOTAL BELI", "TOTAL POS", "RASIO PENJUALAN (%)", "MARGIN (%)"]
+    ];
+
+    dataRows.forEach((r, index) => {
+      excelData.push([
+        index + 1,
+        r.supplier,
+        r.qty,
+        r.nilaiBeli,
+        r.nilaiPos,
+        r.rasio,
+        r.margin
+      ]);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(excelData);
+
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    for (let R = 5; R <= range.e.r; ++R) {
+      for (let C = 2; C <= 4; ++C) {
+        let cellAddr = XLSX.utils.encode_cell({ r: R, c: C });
+        if (ws[cellAddr]) {
+          ws[cellAddr].z = '0';
+          ws[cellAddr].t = 'n';
+        }
+      }
+      for (let C = 5; C <= 6; ++C) {
+        let cellAddr = XLSX.utils.encode_cell({ r: R, c: C });
+        if (ws[cellAddr]) {
+          ws[cellAddr].z = '0.0';
+          ws[cellAddr].t = 'n';
+        }
+      }
+    }
+
+    ws['!cols'] = [
+      { wch: 5 },
+      { wch: 30 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 20 },
+      { wch: 15 }
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Logistik Analysis");
+
+    XLSX.writeFile(wb, `Logistik_Analysis_${new Date().toISOString().slice(0, 10)}.xlsx`);
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Export Berhasil',
+      text: 'File Excel berhasil diunduh dengan rasio & margin yang akurat.',
+      background: '#1e252e',
+      color: '#fff',
+      timer: 2000,
+      showConfirmButton: false
+    });
+
+  } catch (err) {
+    console.error("Gagal Export Excel:", err);
+    Swal.fire({
+      icon: 'error',
+      title: 'Terjadi Kesalahan',
+      text: 'Gagal membuat file Excel: ' + err.message,
+      background: '#1e252e',
+      color: '#fff'
+    });
+  }
+}
+
+function pilihMenuExport() {
+  Swal.fire({
+    title: 'Pilih Format Export',
+    text: 'Silakan pilih format file laporan yang ingin diunduh:',
+    icon: 'question',
+    showDenyButton: true,
+    showCancelButton: true,
+    confirmButtonText: '<i class="fa fa-file-excel"></i> Export Excel',
+    denyButtonText: '<i class="fa fa-file-pdf"></i> Export PDF / Cetak',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#10b981',
+    denyButtonColor: '#3b82f6',
+    background: '#1e252e',
+    color: '#fff'
+  }).then((result) => {
+    if (result.isConfirmed) {
+      exportExcelLogistikAnalysis();
+    } else if (result.isDenied) {
+      exportPdfLogistikAnalysis();
+    }
+  });
+}
+async function syncNamalogLogistik() {
+  Swal.fire({
+    title: 'Menyinkronkan Namalog...',
+    text: 'Mengisi hanya baris kosong pada Data_Beli dan Data_PO...',
+    allowOutsideClick: false,
+    background: '#1e252e',
+    color: '#fff',
+    didOpen: () => { Swal.showLoading(); }
+  });
+
+  const normText = (val) => String(val ?? '').replace(/\s+/g, ' ').trim();
+  const isEmptyNamalog = (val) => {
+    const t = normText(val).toUpperCase();
+    return t === '' || t === 'EMPTY' || t === 'NULL' || t === '-';
+  };
+
+  try {
+    const [beliRows, poRows, posRows] = await Promise.all([
+      fetchAllSupabaseTable('Data_Beli').catch(() => []),
+      fetchAllSupabaseTable('Data_PO').catch(() => []),
+      fetchAllSupabaseTable('datapos').catch(() => [])
+    ]);
+
+    // Filter awal: hanya ambil baris yang namalog-nya kosong agar proses lebih cepat
+    const emptyBeliRows = (beliRows || []).filter(r => isEmptyNamalog(r.namalog));
+    const emptyPoRows = (poRows || []).filter(r => isEmptyNamalog(r.namalog));
+
+    if (emptyBeliRows.length === 0 && emptyPoRows.length === 0) {
+      await loadLogistikAnalysisModule();
+      Swal.fire({
+        icon: 'info',
+        title: 'Tidak Ada Baris Kosong',
+        text: 'Semua namalog pada Data_Beli dan Data_PO sudah terisi.',
+        background: '#1e252e',
+        color: '#fff',
+        timer: 2500,
+        showConfirmButton: false
+      });
+      return;
+    }
+
+    // Ambil referensi supp / Ref_Supp hanya jika memang ada baris kosong
+    let suppRows = [];
+    try {
+      suppRows = await fetchAllSupabaseTable('supp');
+    } catch (e) {
+      console.warn('Gagal baca tabel supp, coba Ref_Supp:', e.message);
+    }
+
+    if (!Array.isArray(suppRows) || suppRows.length === 0) {
+      try {
+        suppRows = await fetchAllSupabaseTable('Ref_Supp');
+      } catch (e) {
+        console.warn('Gagal baca tabel Ref_Supp:', e.message);
+      }
+    }
+
+    const kodeToNamaMap = new Map();
+    const namaLookupMap = new Map();
+
+    const registerPair = (kodeRaw, namaRaw) => {
+      const kode = normText(kodeRaw).toUpperCase();
+      const nama = normText(namaRaw);
+      if (!nama || isEmptyNamalog(nama)) return;
+      const lowerNama = nama.toLowerCase();
+      if (!namaLookupMap.has(lowerNama)) {
+        namaLookupMap.set(lowerNama, nama);
+      }
+      if (kode && !kodeToNamaMap.has(kode)) {
+        kodeToNamaMap.set(kode, nama);
+      }
+    };
+
+    // 1. Referensi utama dari supp / Ref_Supp
+    (suppRows || []).forEach(s => {
+      registerPair(
+        s.kodesupp ?? s.kode_supp ?? s.kode,
+        s.namalog ?? s.namsupp ?? s.namasupp ?? s.nama_supp ?? s.nama
+      );
+    });
+
+    // 2. Fallback dari baris Data_PO & Data_Beli yang sudah terisi
+    [...(poRows || []), ...(beliRows || [])].forEach(r => {
+      if (!isEmptyNamalog(r.namalog)) {
+        registerPair(r.kodesupp ?? r.kode_supp ?? r.kode, r.namalog);
+      }
+    });
+
+    // 3. Fallback dari datapos
+    (posRows || []).forEach(p => {
+      if (!isEmptyNamalog(p.namalog)) {
+        registerPair('', p.namalog);
+      }
+    });
+
+    const resolveExpectedNamalog = (r) => {
+      const kode = normText(r.kodesupp ?? r.kode_supp ?? r.kode).toUpperCase();
+      if (kode && kodeToNamaMap.has(kode)) {
+        return kodeToNamaMap.get(kode);
+      }
+
+      const candidates = [
+        normText(r.namasupp),
+        normText(r.namsupp),
+        normText(r.supplier),
+        normText(r.nama_supp)
+      ].filter(Boolean);
+
+      for (const cand of candidates) {
+        const found = namaLookupMap.get(cand.toLowerCase());
+        if (found) return found;
+      }
+
+      return null;
+    };
+
+    const resolveRowKey = (r) => {
+      if (r.id !== undefined && r.id !== null && String(r.id).trim() !== '') {
+        return { col: 'id', val: r.id };
+      }
+      if (r.no !== undefined && r.no !== null && String(r.no).trim() !== '') {
+        return { col: 'no', val: r.no };
+      }
+      if (r.invpo !== undefined && r.invpo !== null && String(r.invpo).trim() !== '') {
+        return { col: 'invpo', val: r.invpo };
+      }
+      if (r.invbeli !== undefined && r.invbeli !== null && String(r.invbeli).trim() !== '') {
+        return { col: 'invbeli', val: r.invbeli };
+      }
+      return null;
+    };
+
+    const updateEmptyRowsOnly = async (tableName, emptyRows) => {
+      // Kelompokkan berdasarkan (keyCol + namalog) agar baris dengan namalog tujuan sama bisa di-update sekaligus
+      const groupedByTarget = new Map();
+
+      emptyRows.forEach(r => {
+        const expectedNama = resolveExpectedNamalog(r);
+        if (!expectedNama) return;
+
+        const keyObj = resolveRowKey(r);
+        if (!keyObj) return;
+
+        const groupKey = `${keyObj.col}::${expectedNama}`;
+        if (!groupedByTarget.has(groupKey)) {
+          groupedByTarget.set(groupKey, {
+            keyCol: keyObj.col,
+            namalog: expectedNama,
+            keys: []
+          });
+        }
+        groupedByTarget.get(groupKey).keys.push(keyObj.val);
+      });
+
+      let updatedCount = 0;
+      const chunkSize = 200;
+
+      for (const group of groupedByTarget.values()) {
+        for (let i = 0; i < group.keys.length; i += chunkSize) {
+          const keyChunk = group.keys.slice(i, i + chunkSize);
+          const { data, error } = await dbClient
+            .from(tableName)
+            .update({ namalog: group.namalog })
+            .in(group.keyCol, keyChunk)
+            .select(group.keyCol);
+
+          if (error) throw error;
+          updatedCount += Array.isArray(data) ? data.length : keyChunk.length;
+        }
+      }
+
+      return updatedCount;
+    };
+
+    const [updatedBeli, updatedPO] = await Promise.all([
+      updateEmptyRowsOnly('Data_Beli', emptyBeliRows),
+      updateEmptyRowsOnly('Data_PO', emptyPoRows)
+    ]);
+
+    await loadLogistikAnalysisModule();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Sinkronisasi Selesai',
+      html: `
+        <div class="text-left text-xs space-y-1">
+          <div>• <b>Data_Beli</b> terisi: <b>${updatedBeli}</b> baris (dari ${emptyBeliRows.length} kosong)</div>
+          <div>• <b>Data_PO</b> terisi: <b>${updatedPO}</b> baris (dari ${emptyPoRows.length} kosong)</div>
+        </div>
+      `,
+      background: '#1e252e',
+      color: '#fff',
+      confirmButtonColor: '#10b981',
+      timer: 3500
+    });
+  } catch (err) {
+    console.error('Gagal sinkronisasi namalog:', err);
+    Swal.fire({
+      icon: 'error',
+      title: 'Sinkronisasi Gagal',
+      text: err.message || 'Terjadi kesalahan saat menyinkronkan namalog.',
+      background: '#1e252e',
+      color: '#fff'
+    });
+  }
 }
   </script>
 </body>
