@@ -19539,63 +19539,81 @@ function renderLogistikAnalysisTable() {
   const tbody = document.getElementById('logistikAnalysisTableBody');
   if (!tbody) return;
 
-  let supplierMap = {};
-
-  const cleanKey = (name) => {
-    if (!name) return '';
+  // Kunci acuan karakter persis berdasarkan namalog (tanpa substring/mengandung)
+  const exactNamalogKey = (name) => {
+    if (name === undefined || name === null) return '';
     return String(name).replace(/\s+/g, ' ').trim().toLowerCase();
   };
 
-  const ensureSupplier = (originalName) => {
-    if (!originalName) return;
-    let cleanName = String(originalName).replace(/\s+/g, ' ').trim();
-    let mapKey = cleanName.toLowerCase();
-    if (!supplierMap[mapKey]) {
-      supplierMap[mapKey] = {
-        supplier: cleanName,
-        totalPO: 0,
-        totalBeli: 0,
-        totalQtyPOS: 0,
-        totalPOS_C: 0,
-        totalPOS_D: 0
-      };
-    }
+  const formatNamalogLabel = (name) => {
+    return String(name ?? '').replace(/\s+/g, ' ').trim();
   };
 
-  // 1. Akumulasi Data PO
-  (rawLogistikAnalysis.po || []).forEach(item => {
-    if (item.supplier) {
-      ensureSupplier(item.supplier);
-      let mapKey = cleanKey(item.supplier);
-      supplierMap[mapKey].totalPO += Number(item.nilai || 0);
-    }
-  });
+  let supplierMap = {};
 
-  // 2. Akumulasi Data Beli
-  (rawLogistikAnalysis.beli || []).forEach(item => {
-    if (item.supplier) {
-      ensureSupplier(item.supplier);
-      let mapKey = cleanKey(item.supplier);
-      supplierMap[mapKey].totalBeli += Number(item.totalBeli || 0);
-    }
-  });
+  const ensureSupplierByNamalog = (rawNamalog) => {
+    const cleanName = formatNamalogLabel(rawNamalog);
+    const key = exactNamalogKey(cleanName);
+    if (!key) return null;
 
-  // 3. Akumulasi Data POS dari Supabase `datapos` (namalog, Qty, nilaibeli, nilaipos)
+    if (!supplierMap[key]) {
+      supplierMap[key] = {
+        supplier: cleanName,
+        totalPO: 0,
+        totalBeli: 0,      // Akumulasi Data_Beli -> nombeli
+        totalQtyPOS: 0,    // datapos -> Qty
+        totalPOS_Beli: 0,  // datapos -> nilaibeli
+        totalPOS_Jual: 0   // datapos -> nilaipos
+      };
+    }
+    return supplierMap[key];
+  };
+
+  // 1. Acuan namalog dari `datapos` -> hitung Qty, nilaibeli, nilaipos
   (rawLogistikAnalysis.pos || []).forEach(item => {
-    if (item.supplier) {
-      ensureSupplier(item.supplier);
-      let mapKey = cleanKey(item.supplier);
-      supplierMap[mapKey].totalQtyPOS += Number(item.qty || 0);
-      supplierMap[mapKey].totalPOS_C += Number(item.posC || 0);
-      supplierMap[mapKey].totalPOS_D += Number(item.posD || 0);
-    }
+    const entry = ensureSupplierByNamalog(item.supplier);
+    if (!entry) return;
+    entry.totalQtyPOS += pickNumber(item, ['qty', 'Qty']);
+    entry.totalPOS_Beli += pickNumber(item, ['posC', 'nilaibeli']);
+    entry.totalPOS_Jual += pickNumber(item, ['posD', 'nilaipos']);
   });
 
-  let rowsArray = Object.values(supplierMap);
+  // 2. Acuan namalog dari `Data_Beli` -> akumulasi nombeli
+  (rawLogistikAnalysis.beli || []).forEach(item => {
+    const entry = ensureSupplierByNamalog(item.supplier);
+    if (!entry) return;
+    entry.totalBeli += pickNumber(item, ['totalBeli', 'nombeli', 'total_beli', 'nilaibeli']);
+  });
+
+  // 3. Acuan namalog dari `Data_PO` -> akumulasi nompo
+  (rawLogistikAnalysis.po || []).forEach(item => {
+    const entry = ensureSupplierByNamalog(item.supplier);
+    if (!entry) return;
+    entry.totalPO += pickNumber(item, ['nilai', 'nompo', 'total_po']);
+  });
+
+  // 4. Hitung Rasio & Margin per namalog:
+  // Rasio = (datapos.nilaibeli / akumulasi Data_Beli.nombeli) * 100%
+  // Margin = ((datapos.nilaipos - datapos.nilaibeli) / datapos.nilaipos) * 100%
+  let rowsArray = Object.values(supplierMap).map(r => {
+    const ratioPenjualan = r.totalBeli > 0
+      ? (r.totalPOS_Beli / r.totalBeli) * 100
+      : 0;
+
+    const estimasiMargin = r.totalPOS_Jual > 0
+      ? ((r.totalPOS_Jual - r.totalPOS_Beli) / r.totalPOS_Jual) * 100
+      : 0;
+
+    return {
+      ...r,
+      ratioPenjualan,
+      estimasiMargin
+    };
+  });
 
   // Filter Pencarian
   if (keyword) {
-    rowsArray = rowsArray.filter(r => r.supplier.toLowerCase().includes(keyword));
+    rowsArray = rowsArray.filter(r => exactNamalogKey(r.supplier).includes(keyword));
   }
 
   // Sorting Header
@@ -19608,14 +19626,10 @@ function renderLogistikAnalysisTable() {
     } else {
       if (currentLogAnalysisSortField === 'totalPO') { valA = a.totalPO; valB = b.totalPO; }
       else if (currentLogAnalysisSortField === 'totalBeli') { valA = a.totalBeli; valB = b.totalBeli; }
-      else if (currentLogAnalysisSortField === 'totalPOS') { valA = a.totalPOS_D; valB = b.totalPOS_D; }
-      else if (currentLogAnalysisSortField === 'margin') {
-        let marginA = a.totalPOS_D > 0 ? ((a.totalPOS_D - a.totalPOS_C) / a.totalPOS_D) * 100 : 0;
-        let marginB = b.totalPOS_D > 0 ? ((b.totalPOS_D - b.totalPOS_C) / b.totalPOS_D) * 100 : 0;
-        valA = marginA; valB = marginB;
-      } else {
-        valA = 0; valB = 0;
-      }
+      else if (currentLogAnalysisSortField === 'totalPOS') { valA = a.totalPOS_Jual; valB = b.totalPOS_Jual; }
+      else if (currentLogAnalysisSortField === 'ratio') { valA = a.ratioPenjualan; valB = b.ratioPenjualan; }
+      else if (currentLogAnalysisSortField === 'margin') { valA = a.estimasiMargin; valB = b.estimasiMargin; }
+      else { valA = 0; valB = 0; }
       return currentLogAnalysisSortAsc ? valA - valB : valB - valA;
     }
   });
@@ -19627,26 +19641,24 @@ function renderLogistikAnalysisTable() {
 
   let html = '';
   rowsArray.forEach((r, index) => {
-    let ratioPenjualan = r.totalBeli > 0 ? (r.totalPOS_C / r.totalBeli) * 100 : 0;
-    let estimasiMargin = r.totalPOS_D > 0 ? ((r.totalPOS_D - r.totalPOS_C) / r.totalPOS_D) * 100 : 0;
-    let marginColor = estimasiMargin >= 0 ? 'text-emerald-400' : 'text-rose-400';
+    const marginColor = r.estimasiMargin >= 0 ? 'text-emerald-400' : 'text-rose-400';
 
-    let fmtPosC = typeof fmt === 'function' ? fmt(r.totalPOS_C) : r.totalPOS_C.toLocaleString('id-ID');
-    let fmtPosD = typeof fmt === 'function' ? fmt(r.totalPOS_D) : r.totalPOS_D.toLocaleString('id-ID');
+    const fmtPosBeli = typeof fmt === 'function' ? fmt(r.totalPOS_Beli) : r.totalPOS_Beli.toLocaleString('id-ID');
+    const fmtPosJual = typeof fmt === 'function' ? fmt(r.totalPOS_Jual) : r.totalPOS_Jual.toLocaleString('id-ID');
 
     html += `
-      <tr class="border-b border-white/5 hover:bg-white/5 transition group cursor-pointer" data-pos-c="Rp ${fmtPosC}" data-pos-d="Rp ${fmtPosD}" data-pos-qty="${r.totalQtyPOS.toLocaleString('id-ID')}">
+      <tr class="border-b border-white/5 hover:bg-white/5 transition group cursor-pointer" data-pos-c="Rp ${fmtPosBeli}" data-pos-d="Rp ${fmtPosJual}" data-pos-qty="${r.totalQtyPOS.toLocaleString('id-ID')}">
         <td class="py-2 px-2 text-center text-white/60 font-mono text-xs w-10">${index + 1}</td>
         <td class="py-2 px-3 font-bold text-white max-w-[120px] truncate shadow-[2px_0_5px_rgba(0,0,0,0.3)]" title="${r.supplier}">
           ${r.supplier}
         </td>
         <td class="py-2 px-3 text-right font-mono text-cyan-300">Rp ${typeof fmt === 'function' ? fmt(r.totalPO) : r.totalPO.toLocaleString('id-ID')}</td>
         <td class="py-2 px-3 text-right font-mono text-amber-300">Rp ${typeof fmt === 'function' ? fmt(r.totalBeli) : r.totalBeli.toLocaleString('id-ID')}</td>
-        <td class="py-2 px-3 text-right font-mono text-purple-300">Rp ${fmtPosD}</td>
+        <td class="py-2 px-3 text-right font-mono text-purple-300">Rp ${fmtPosJual}</td>
         <td class="py-2 px-3 text-right font-bold font-mono">
-          <span class="text-cyan-300">${ratioPenjualan.toFixed(1)}%</span> 
+          <span class="text-cyan-300">${r.ratioPenjualan.toFixed(1)}%</span> 
           <span class="text-white/40 mx-1">|</span> 
-          <span class="${marginColor}">${estimasiMargin.toFixed(1)}%</span>
+          <span class="${marginColor}">${r.estimasiMargin.toFixed(1)}%</span>
         </td>
       </tr>`;
   });
@@ -19723,7 +19735,7 @@ document.getElementById('logistikAnalysisTableBody')?.addEventListener('click', 
 });
 
 // ==========================================
-// IMPORT EXCEL KE SUPABASE TABEL `datapos` (ANTI-DUPLIKASI)
+// IMPORT EXCEL KE SUPABASE TABEL `datapos` (BERSIHKAN LAMA & REPLACE BARU)
 // ==========================================
 let selectedFilePos = null;
 
@@ -19768,7 +19780,7 @@ function prosesImportPos() {
 
   Swal.fire({
     title: 'Sedang Memproses...',
-    text: 'Harap tunggu, sistem sedang menyinkronkan data ke Supabase (datapos).',
+    text: 'Harap tunggu, sistem sedang membersihkan data lama dan mengganti dengan data POS terbaru.',
     allowOutsideClick: false,
     background: '#1e252e',
     color: '#fff',
@@ -19814,20 +19826,16 @@ function prosesImportPos() {
         throw new Error('Tidak ada baris data supplier yang valid di file Excel.');
       }
 
-      // Replace by Supplier (Anti-Duplikasi): hapus namalog yang akan di-update lalu insert baru
-      const supplierNames = payloadRows.map(item => item.namalog);
+      // 1. Bersihkan seluruh data lama di tabel `datapos` sebelum insert baru
+      const { error: delAllErr } = await dbClient
+        .from('datapos')
+        .delete()
+        .not('namalog', 'is', null);
+
+      if (delAllErr) throw delAllErr;
+
+      // 2. Insert seluruh data baru per chunk
       const chunkSize = 200;
-
-      for (let i = 0; i < supplierNames.length; i += chunkSize) {
-        const nameChunk = supplierNames.slice(i, i + chunkSize);
-        const { error: delErr } = await dbClient
-          .from('datapos')
-          .delete()
-          .in('namalog', nameChunk);
-
-        if (delErr) throw delErr;
-      }
-
       for (let i = 0; i < payloadRows.length; i += chunkSize) {
         const insertChunk = payloadRows.slice(i, i + chunkSize);
         const { error: insErr } = await dbClient
@@ -19842,7 +19850,7 @@ function prosesImportPos() {
       Swal.fire({
         icon: 'success',
         title: 'Import Berhasil',
-        html: `<div class="text-left text-sm">Berhasil memperbarui <b>${payloadRows.length}</b> supplier ke tabel <code>datapos</code> tanpa duplikat.</div>`,
+        html: `<div class="text-left text-sm">Data lama <code>datapos</code> berhasil dibersihkan dan diganti dengan <b>${payloadRows.length}</b> supplier baru (tanpa akumulasi/duplikat).</div>`,
         background: '#1e252e',
         color: '#fff',
         confirmButtonColor: '#10b981',
@@ -20000,16 +20008,27 @@ function exportExcelLogistikAnalysis() {
     }
 
     if (dataRows.length === 0 && window.rawLogistikAnalysis && window.rawLogistikAnalysis.pos) {
+      const beliBySupp = {};
+      (window.rawLogistikAnalysis.beli || []).forEach(b => {
+        const k = String(b.supplier || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (!k) return;
+        beliBySupp[k] = (beliBySupp[k] || 0) + Number(b.totalBeli || 0);
+      });
+
       window.rawLogistikAnalysis.pos.forEach(r => {
-        let nilaiBeli = Number(r.posC || r.nilaiBeli || 0);
-        let nilaiPos = Number(r.posD || r.nilaiPos || 0);
-        let rasio = nilaiBeli > 0 ? Number(((nilaiPos / nilaiBeli) * 100).toFixed(1)) : 0;
-        let margin = nilaiPos > 0 ? Number((((nilaiPos - nilaiBeli) / nilaiPos) * 100).toFixed(1)) : 0;
+        const k = String(r.supplier || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const totalBeli = beliBySupp[k] || 0;
+        const nilaiBeliPos = Number(r.posC || r.nilaiBeli || 0);
+        const nilaiPos = Number(r.posD || r.nilaiPos || 0);
+        // Rasio = (datapos.nilaibeli / akumulasi Data_Beli.nombeli) * 100%
+        const rasio = totalBeli > 0 ? Number(((nilaiBeliPos / totalBeli) * 100).toFixed(1)) : 0;
+        // Margin = ((datapos.nilaipos - datapos.nilaibeli) / datapos.nilaipos) * 100%
+        const margin = nilaiPos > 0 ? Number((((nilaiPos - nilaiBeliPos) / nilaiPos) * 100).toFixed(1)) : 0;
 
         dataRows.push({
           supplier: r.supplier || '-',
           qty: Number(r.qty || 0),
-          nilaiBeli: nilaiBeli,
+          nilaiBeli: nilaiBeliPos,
           nilaiPos: nilaiPos,
           rasio: rasio,
           margin: margin
@@ -20127,6 +20146,7 @@ function pilihMenuExport() {
     }
   });
 }
+
 async function syncNamalogLogistik() {
   Swal.fire({
     title: 'Menyinkronkan Namalog...',
@@ -20260,7 +20280,6 @@ async function syncNamalogLogistik() {
     };
 
     const updateEmptyRowsOnly = async (tableName, emptyRows) => {
-      // Kelompokkan berdasarkan (keyCol + namalog) agar baris dengan namalog tujuan sama bisa di-update sekaligus
       const groupedByTarget = new Map();
 
       emptyRows.forEach(r => {
