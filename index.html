@@ -3323,6 +3323,19 @@ body.light-mode .modal-box table td {
   </div>
 </div>
 <div id="tab-dashboardFinance" class="hidden space-y-6 p-4">
+
+  <!-- KETERANGAN UPDATE DATA REALTIME -->
+  <div id="financeRealtimeBanner" class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border border-cyan-500/30 bg-slate-900/70 text-[11px] text-slate-200">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="financeRealtimeDot" class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <span class="font-bold uppercase tracking-wider text-cyan-300 shrink-0">Live Update:</span>
+      <span id="financeRealtimeText" class="truncate text-white/90">Menunggu perubahan Data_Mutasi / Data_Bayar...</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0 text-[10px] font-mono text-slate-400">
+  <span id="financeRealtimeSource" class="px-2 py-0.5 rounded bg-white/5 text-cyan-200 whitespace-nowrap">INIT</span>
+  <span id="financeRealtimeTime" class="whitespace-nowrap">-- --- ---- • --:--:--</span>
+</div>
+  </div>
   
   <!-- KARTU RINGKASAN SALDO -->
   <div class="card-container grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -15077,7 +15090,121 @@ function jalankanProsesCetak(fileName, isPdf) {
     setTimeout(() => { Swal.close(); printWindow.focus(); printWindow.print(); }, 1500);
   });
 }
+let financeRealtimeChannel = null;
+let financeReloadTimer = null;
 
+function setFinanceUpdateBanner({ source = 'SYSTEM', eventType = 'SYNC', detail = '', status = '' }) {
+  const textEl = document.getElementById('financeRealtimeText');
+  const sourceEl = document.getElementById('financeRealtimeSource');
+  const timeEl = document.getElementById('financeRealtimeTime');
+  const dotEl = document.getElementById('financeRealtimeDot');
+
+  const now = new Date();
+  const hariTanggal = now.toLocaleDateString('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+  const jamMenitDetik = now.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+  const timestampLengkap = `${hariTanggal} • ${jamMenitDetik}`;
+
+  const statusSuffix = status ? ` • Status: ${status}` : '';
+  if (textEl) {
+    textEl.textContent = detail || `Perubahan ${eventType} pada ${source}${statusSuffix}`;
+  }
+  if (sourceEl) {
+    sourceEl.textContent = `${source}:${eventType}`;
+  }
+  if (timeEl) {
+    timeEl.textContent = timestampLengkap;
+  }
+  if (dotEl) {
+    dotEl.classList.remove('bg-amber-400', 'bg-rose-400');
+    dotEl.classList.add('bg-emerald-400');
+  }
+}
+
+function scheduleFinanceDashboardReload() {
+  clearTimeout(financeReloadTimer);
+  financeReloadTimer = setTimeout(() => {
+    if (typeof loadDashboardFinance === 'function') {
+      loadDashboardFinance();
+    } else if (typeof loadFinanceDashboard === 'function') {
+      loadFinanceDashboard();
+    }
+  }, 250);
+}
+
+function initFinanceRealtimeUpdates() {
+  if (typeof dbClient === 'undefined' || !dbClient?.channel) {
+    console.warn('Supabase Realtime channel belum tersedia.');
+    return;
+  }
+
+  if (financeRealtimeChannel) {
+    dbClient.removeChannel(financeRealtimeChannel);
+    financeRealtimeChannel = null;
+  }
+
+  const formatPayloadDetail = (tableName, payload) => {
+    const ev = payload.eventType || 'UPDATE';
+    const row = payload.new && Object.keys(payload.new).length ? payload.new : (payload.old || {});
+    const statusVal = row.status || row.Status || row.status_giro || row.status_bayar || '';
+    const refVal = row.no_giro || row.no_inv || row.keterangan || row.uraian || row.id || '';
+    const refPart = refVal ? ` (${refVal})` : '';
+    const statusPart = statusVal ? ` → Status: ${statusVal}` : '';
+    return `${tableName} ${ev}${refPart}${statusPart}`;
+  };
+
+  financeRealtimeChannel = dbClient
+    .channel('finance-dashboard-live')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'Data_Mutasi' },
+      (payload) => {
+        const row = payload.new || payload.old || {};
+        setFinanceUpdateBanner({
+          source: 'Data_Mutasi',
+          eventType: payload.eventType,
+          status: row.status || row.Status || '',
+          detail: formatPayloadDetail('Data_Mutasi', payload)
+        });
+        scheduleFinanceDashboardReload();
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'Data_Bayar' },
+      (payload) => {
+        const row = payload.new || payload.old || {};
+        const statusVal = row.status || row.Status || row.status_giro || row.status_bayar || '';
+        setFinanceUpdateBanner({
+          source: 'Data_Bayar',
+          eventType: payload.eventType,
+          status: statusVal,
+          detail: formatPayloadDetail('Data_Bayar', payload)
+        });
+        scheduleFinanceDashboardReload();
+      }
+    )
+    .subscribe((status) => {
+      const dotEl = document.getElementById('financeRealtimeDot');
+      if (!dotEl) return;
+      if (status === 'SUBSCRIBED') {
+        dotEl.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0';
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        dotEl.className = 'inline-block w-2 h-2 rounded-full bg-rose-400 shrink-0';
+      }
+    });
+}
+
+// Panggil saat tab Dashboard Finance dibuka / diinisialisasi
+initFinanceRealtimeUpdates();
 // =========================================================================
 // 1. HELPER: FORMAT PEMISAH RIBUAN & ATTACH EVENT
 // =========================================================================
