@@ -2874,11 +2874,11 @@ body.light-mode .modal-box table td {
 
       <!-- Sisi Kanan: Tombol Aksi -->
       <div class="flex items-center gap-1.5 flex-shrink-0">
-        <button onclick="resetAllFilters()" class="bg-white/5 hover:bg-white/10 text-white/70 border border-white/10 px-2.5 h-7 rounded text-[8px] font-black uppercase transition-all">
-          RESET
-        </button>
+        <button onclick="resetAllFilters()" class="bg-red-600 hover:bg-red-700 text-black border border-red-700 px-2.5 h-7 rounded text-[8px] font-black uppercase transition-all">
+  RESET
+</button>
 
-        <button onclick="openModalCetak()" class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2.5 h-7 rounded text-[8px] font-black uppercase transition-all flex items-center gap-1">
+        <button onclick="openModalCetak()" class="bg-yellow-300 hover:bg-yellow-400 text-black border border-yellow-400 px-2.5 h-7 rounded text-[8px] font-black uppercase transition-all flex items-center gap-1">
           <i class="fas fa-copy text-[8px]"></i> CETAK NOTA
         </button>
 
@@ -17354,7 +17354,6 @@ function hapusUser(username) {
 // MANAJEMEN SETTINGS CABANG (SUPABASE & STRICT RBAC OWNER)
 // =========================================================================
 
-// Fungsi Helper untuk mendeteksi role aktif secara fleksibel (Owner / OWNER / owner)
 function getSessionRole() {
   if (typeof session === 'undefined' || !session) return "";
   const roleVal = session.role || session.Role || session.level || session.jabatan || "";
@@ -17363,15 +17362,19 @@ function getSessionRole() {
 
 let allCabangData = [];
 
-// 1. LOAD DATA DARI SUPABASE (Ref_Cabang) - DENGAN PENYEMBUNYIAN TAMPILAN TOTAL
+function escapeJsAttr(val) {
+  return String(val ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;')
+    .replace(/\r?\n/g, ' ');
+}
+
 async function loadCabangSettings() {
   const tbody = document.getElementById('cabangTableBody');
   const container = document.getElementById('tab-settingsCabang') || (tbody ? tbody.closest('.space-y-4, .p-4, div') : null);
-  
-  // Deteksi apakah role adalah Owner / OWNER / owner
   const isOwner = (getSessionRole() === "OWNER");
 
-  // Jika BUKAN Owner, sembunyikan atau kosongkan tampilan sepenuhnya
   if (!isOwner) {
     if (container) {
       container.innerHTML = `
@@ -17385,11 +17388,10 @@ async function loadCabangSettings() {
   }
 
   if (!tbody) return;
-  
   tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-cyan-400 animate-pulse"><i class="fa fa-spinner fa-spin"></i> Memuat data cabang...</td></tr>';
-  
+
   try {
-    let { data, error } = await dbClient
+    const { data, error } = await dbClient
       .from('Ref_Cabang')
       .select('*')
       .order('No', { ascending: true });
@@ -17398,23 +17400,20 @@ async function loadCabangSettings() {
 
     allCabangData = data || [];
     renderCabangTable(allCabangData);
-
   } catch (err) {
     console.error("Gagal memuat Ref_Cabang:", err);
     tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-rose-400 font-bold">Gagal Memuat Data: ${err.message || ''}</td></tr>`;
   }
 }
 
-// 2. RENDER TABEL (Sesuai kolom Supabase Ref_Cabang)
 function renderCabangTable(data) {
   const tbody = document.getElementById('cabangTableBody');
   const btnTambah = document.getElementById('btnTambahCabang');
-  
   const isOwner = (getSessionRole() === "OWNER");
+
   if (btnTambah) {
     btnTambah.style.display = isOwner ? "flex" : "none";
   }
-
   if (!tbody) return;
 
   if (!data || data.length === 0) {
@@ -17423,23 +17422,24 @@ function renderCabangTable(data) {
   }
 
   tbody.innerHTML = data.map(c => {
-    let targetFormatted = c.Target_Bulanan ? Number(c.Target_Bulanan).toLocaleString('id-ID') : '0';
-    
-    const safeNama = String(c.Nama_Cabang || "").replace(/'/g, "\\'");
-    const safeLokasi = String(c.Lokasi || "").replace(/'/g, "\\'");
-    
+    const targetNum = Number(c.Target_Bulanan) || 0;
+    const targetFormatted = targetNum.toLocaleString('id-ID');
+    const safeId = escapeJsAttr(c.ID_Cabang);
+    const safeNama = escapeJsAttr(c.Nama_Cabang);
+    const safeLokasi = escapeJsAttr(c.Lokasi);
+
     return `
       <tr class="border-b border-white/5 hover:bg-white/5 transition-all text-white text-xs">
-        <td class="p-3 font-bold text-cyan-400">${c.ID_Cabang || '-'}</td> 
-        <td class="p-3">${c.Nama_Cabang || '-'}</td> 
-        <td class="p-3">${c.Lokasi || '-'}</td> 
-        <td class="p-3 font-mono">${targetFormatted}</td> 
+        <td class="p-3 font-bold text-cyan-400">${c.ID_Cabang || '-'}</td>
+        <td class="p-3">${c.Nama_Cabang || '-'}</td>
+        <td class="p-3">${c.Lokasi || '-'}</td>
+        <td class="p-3 font-mono">${targetFormatted}</td>
         <td class="p-3 text-center">
           <div class="inline-flex items-center gap-1.5">
-            <button type="button" onclick="editCabang('${c.ID_Cabang}', '${safeNama}', '${safeLokasi}', '${c.Target_Bulanan || 0}')" class="bg-blue-600/80 hover:bg-blue-600 text-white px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow">
+            <button type="button" onclick="editCabang('${safeId}', '${safeNama}', '${safeLokasi}', '${targetNum}')" class="bg-blue-600/80 hover:bg-blue-600 text-white px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow">
               <i class="fa fa-edit text-[10px]"></i> Edit
             </button>
-            <button type="button" onclick="hapusCabang('${c.ID_Cabang}')" class="bg-rose-600/80 hover:bg-rose-600 text-white px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow">
+            <button type="button" onclick="hapusCabang('${safeId}')" class="bg-rose-600/80 hover:bg-rose-600 text-white px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow">
               <i class="fa fa-trash text-[10px]"></i> Hapus
             </button>
           </div>
@@ -17449,7 +17449,6 @@ function renderCabangTable(data) {
   }).join('');
 }
 
-// 3. MODAL CONTROLS
 function openCabangModal() {
   if (getSessionRole() !== "OWNER") {
     Swal.fire({ icon: 'error', title: 'Akses Ditolak!', text: 'Hanya Owner yang dapat menambah cabang.', background: '#1a1a1a', color: '#fff' });
@@ -17461,8 +17460,8 @@ function openCabangModal() {
   document.getElementById('c_nama').value = "";
   document.getElementById('c_lokasi').value = "";
   document.getElementById('c_target').value = "";
-  document.getElementById('c_old_id').value = ""; 
-  
+  document.getElementById('c_old_id').value = "";
+
   document.getElementById('c_id').disabled = false;
   document.getElementById('modalCabang').classList.remove('hidden');
 }
@@ -17475,42 +17474,25 @@ function editCabang(id, nama, lokasi, target) {
 
   document.getElementById('modalCabangTitle').innerText = "EDIT CABANG: " + id;
   document.getElementById('c_id').value = id;
-  document.getElementById('c_nama').value = nama === 'null' ? '' : nama;
-  document.getElementById('c_lokasi').value = lokasi === 'null' ? '' : lokasi;
-  document.getElementById('c_target').value = target === 'null' ? '' : target;
-  document.getElementById('c_old_id').value = id; 
-  
-  document.getElementById('c_id').disabled = true;
-  document.getElementById('modalCabang').classList.remove('hidden');
-}function editCabang(id, nama, lokasi, target) {
-  if (getSessionRole() !== "OWNER") {
-    Swal.fire({ icon: 'error', title: 'Akses Ditolak!', text: 'Hanya Owner yang dapat mengubah data cabang.', background: '#1a1a1a', color: '#fff' });
-    return;
-  }
+  document.getElementById('c_nama').value = (!nama || nama === 'null') ? '' : nama;
+  document.getElementById('c_lokasi').value = (!lokasi || lokasi === 'null') ? '' : lokasi;
+  document.getElementById('c_target').value = (!target || target === 'null') ? '' : target;
+  document.getElementById('c_old_id').value = id;
 
-  document.getElementById('modalCabangTitle').innerText = "EDIT CABANG: " + id;
-  document.getElementById('c_id').value = id;
-  document.getElementById('c_nama').value = nama === 'null' ? '' : nama;
-  document.getElementById('c_lokasi').value = lokasi === 'null' ? '' : lokasi;
-  document.getElementById('c_target').value = target === 'null' ? '' : target;
-  document.getElementById('c_old_id').value = id; // Menyimpan ID lama untuk acuan pembaruan
-  
-  // BIARKAN AKTIF AGAR BISA DIEDIT OLEH USER
   document.getElementById('c_id').disabled = false;
   document.getElementById('modalCabang').classList.remove('hidden');
 }
 
-// 4. DATA ACTIONS KE SUPABASE
 async function simpanCabang() {
   if (getSessionRole() !== "OWNER") {
     Swal.fire({ icon: 'error', title: 'Akses Ditolak!', background: '#1a1a1a', color: '#fff' });
     return;
   }
 
-  const id = document.getElementById('c_id').value.toLowerCase().trim();
+  const id = document.getElementById('c_id').value.trim();
   const nama = document.getElementById('c_nama').value.trim();
   const lokasi = document.getElementById('c_lokasi').value.trim();
-  const target = document.getElementById('c_target').value.trim();
+  const targetRaw = document.getElementById('c_target').value.replace(/[^0-9.-]/g, '').trim();
   const oldId = document.getElementById('c_old_id').value.trim();
 
   if (!id) {
@@ -17518,7 +17500,8 @@ async function simpanCabang() {
     return;
   }
 
-  if (parseInt(target || 0) > 10000000000) {
+  const targetNum = targetRaw ? Number(targetRaw) : 0;
+  if (targetNum > 10000000000) {
     Swal.fire({ icon: 'error', title: 'Target maksimal 10 Milyar!', background: '#1a1a1a', color: '#fff' });
     return;
   }
@@ -17534,38 +17517,37 @@ async function simpanCabang() {
 
   try {
     if (oldId) {
-      // MODE UPDATE (Mendukung perubahan ID_Cabang jika ID baru diketik)
-      let { error } = await dbClient
+      const { error } = await dbClient
         .from('Ref_Cabang')
         .update({
           ID_Cabang: id,
           Nama_Cabang: nama || null,
           Lokasi: lokasi || null,
-          Target_Bulanan: target ? Number(target) : null
+          Target_Bulanan: targetRaw ? targetNum : null
         })
         .eq('ID_Cabang', oldId);
 
       if (error) throw error;
     } else {
-      // MODE INSERT (TAMBAH BARU)
-      const maxNo = allCabangData.length > 0 ? Math.max(...allCabangData.map(c => c.No || 0)) + 1 : 1;
+      const maxNo = allCabangData.length > 0
+        ? Math.max(...allCabangData.map(c => Number(c.No) || 0)) + 1
+        : 1;
 
-      let { error } = await dbClient
+      const { error } = await dbClient
         .from('Ref_Cabang')
         .insert([{
           No: maxNo,
           ID_Cabang: id,
           Nama_Cabang: nama || null,
           Lokasi: lokasi || null,
-          Target_Bulanan: target ? Number(target) : null
+          Target_Bulanan: targetRaw ? targetNum : null
         }]);
 
       if (error) throw error;
     }
 
     Swal.fire({ icon: 'success', title: 'Berhasil disimpan', timer: 1500, showConfirmButton: false, background: '#1a1a1a', color: '#fff' });
-    loadCabangSettings();
-
+    await loadCabangSettings();
   } catch (err) {
     console.error("Gagal menyimpan cabang:", err);
     Swal.fire({ icon: 'error', title: 'Gagal', text: err.message || 'Terjadi kesalahan sistem.', background: '#1a1a1a', color: '#fff' });
@@ -17584,18 +17566,20 @@ function hapusCabang(id) {
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#ef4444',
-    confirmButtonText: 'Ya, Hapus!'
+    confirmButtonText: 'Ya, Hapus!',
+    background: '#1a1a1a',
+    color: '#fff'
   }).then(async (result) => {
     if (result.isConfirmed) {
       try {
-        let { error } = await dbClient
+        const { error } = await dbClient
           .from('Ref_Cabang')
           .delete()
           .eq('ID_Cabang', id);
 
         if (error) throw error;
 
-        loadCabangSettings();
+        await loadCabangSettings();
         Swal.fire({ icon: 'success', title: 'Terhapus!', background: '#1a1a1a', color: '#fff', timer: 1500, showConfirmButton: false });
       } catch (err) {
         console.error("Gagal menghapus cabang:", err);
@@ -17605,13 +17589,12 @@ function hapusCabang(id) {
   });
 }
 
-// 5. FILTER & PENCARIAN
 function filterCabangTable() {
   if (getSessionRole() !== "OWNER") return;
 
   const searchInput = document.getElementById('cabangSearch') || document.getElementById('cabangSearchCabang');
   const input = searchInput ? searchInput.value.toLowerCase().trim() : "";
-  
+
   if (!allCabangData || allCabangData.length === 0) return;
 
   if (input === "") {
@@ -17623,10 +17606,9 @@ function filterCabangTable() {
     const idCabang = String(c.ID_Cabang || "").toLowerCase();
     const namaCabang = String(c.Nama_Cabang || "").toLowerCase();
     const lokasi = String(c.Lokasi || "").toLowerCase();
-    
     return idCabang.includes(input) || namaCabang.includes(input) || lokasi.includes(input);
   });
-  
+
   renderCabangTable(filtered);
 }
 // =========================================================================
