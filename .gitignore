@@ -1,0 +1,22 @@
+﻿# File lokal & pengecekan internal
+config.local.js
+_inline_check.js
+*.local.js
+
+# Rahasia & environment variables
+.env
+.env.*
+*.pem
+*.key
+
+# Backup & arsip sementara
+*.bak
+*.backup
+*.tmp
+*.zip
+backup-*/
+
+# Sistem operasi & editor
+.DS_Store
+Thumbs.db
+desktop.ini

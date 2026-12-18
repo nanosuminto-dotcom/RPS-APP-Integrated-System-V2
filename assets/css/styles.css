@@ -1,0 +1,1555 @@
+    /* ==========================================
+       1. BASE & GLOBAL STYLES
+       ========================================== */
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden !important;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #1a1d23;
+      color: white;
+      transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+    }
+
+    body {
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    body.app-ready {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    *, *:before, *:after {
+      box-sizing: inherit;
+    }
+
+    .glass { background: #252a33; border: 1px solid #343b47; border-radius: 12px; }
+    .hidden { display: none !important; }
+    .val-mini { font-size: 11px; font-weight: 700; color: #ffffff; }
+
+    body.light-mode .val-mini {
+      color: #334155 !important;
+    }
+
+    /* ==========================================
+       2. SIDEBAR & MENU STYLING
+       ========================================== */
+    .sidebar-item { 
+      color: #94a3b8; 
+      cursor: pointer; 
+      border-radius: 10px; 
+      transition: 0.3s; 
+      padding: 12px;
+      display: flex; 
+      align-items: center; 
+    }
+
+    .sidebar-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+    }
+
+    .active-menu { 
+      background: #2d3540 !important; 
+      color: #22d3ee !important; 
+      border-left: 4px solid #22d3ee !important; 
+    }
+
+    .submenu {
+      display: block;
+      transition: all 0.3s ease;
+    }
+
+    .submenu.hidden {
+      display: none !important;
+    }
+
+    .menu-group.collapsed .submenu {
+      display: none !important;
+    }
+
+    .menu-group .fa-chevron-down {
+      font-size: 10px;
+      transition: 0.3s;
+    }
+
+    .menu-group.collapsed .fa-chevron-down {
+      transform: rotate(-90deg);
+    }
+
+    .menu-title {
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      background: linear-gradient(90deg, #fbbf24, #f59e0b);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      transition: 0.3s;
+    }
+
+    .app-title {
+      color: #f59e0b;
+      font-size: 1.5rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      text-shadow: 0 0 10px rgba(245, 158, 11, 0.3);
+    }
+
+    body.light-mode .app-title,
+    body.light-mode .menu-title {
+      color: #f59e0b !important;
+      text-shadow: 0 0 10px rgba(245, 158, 11, 0.15) !important;
+    }
+
+    /* ==========================================
+       3. FORM, INPUT & UTILITY COMPONENTS
+       ========================================== */
+    .input-field { background: #1a1d23; border: 1px solid #343b47; color: white; padding: 10px; border-radius: 8px; outline: none; font-size: 13px; width: 100%; max-width: 100% !important; }
+    .label-mini { font-size: 8px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    
+    .progress-bar { height: 5px; border-radius: 10px; background: #343b47; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; transition: width 1s ease-in-out; }
+    
+    .chart-select { background: #1a1d23; color: #22d3ee; border: 1px solid #343b47; font-size: 9px; font-weight: 800; padding: 4px 8px; border-radius: 6px; cursor: pointer; outline: none; }
+    
+    .matrix-btn {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(15, 23, 42, 0.65);
+      color: #dfeaf6;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+      transition: all 0.22s ease;
+    }
+    .matrix-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 16px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+    .matrix-btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
+      filter: brightness(0.96);
+    }
+    .matrix-btn.active {
+      background: linear-gradient(180deg, #22d3ee, #0ea5e9);
+      color: #062638;
+      border-color: rgba(34, 211, 238, 0.7);
+      box-shadow: 0 10px 18px rgba(34, 211, 238, 0.2), inset 0 1px 0 rgba(255,255,255,0.4);
+    }
+    .matrix-btn.inactive { background: rgba(15, 23, 42, 0.7); color: #9aa9bb; border-color: rgba(148,163,184,0.18); }
+    .matrix-btn.active-tab { background-color: #2563eb !important; color: white !important; border: none !important; }
+
+    .ana-tab-btn {
+      font-size: 10px;
+      font-weight: 900;
+      padding: 8px 20px;
+      border-radius: 8px;
+      border: 1px solid rgba(148,163,184,0.12);
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+      transition: all 0.22s ease;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .ana-tab-btn:hover:not(:disabled):not(.active) {
+      background: rgba(34, 211, 238, 0.08);
+      color: #e0f2fe;
+      border-color: rgba(34, 211, 238, 0.28);
+      transform: translateY(-1px);
+    }
+    .ana-tab-btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
+      filter: brightness(0.96);
+    }
+    .ana-tab-btn.active {
+      background: linear-gradient(180deg, #22d3ee, #0ea5e9);
+      color: #052437;
+      border-color: rgba(34, 211, 238, 0.8);
+      box-shadow: 0 10px 18px rgba(34, 211, 238, 0.22), inset 0 1px 0 rgba(255,255,255,0.42);
+    }
+    .ana-tab-btn.inactive { background: rgba(15, 23, 42, 0.78); color: #9aa9bb; border: 1px solid rgba(148,163,184,0.18); }
+
+    input, select, textarea, .glass {
+      max-width: 100% !important;
+    }
+
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none; 
+      margin: 0; 
+    }
+
+    /* ==========================================
+       4. TABLE & MATRIX SYSTEM
+       ========================================== */
+    .matrix-scroll-container { width: 100%; overflow-x: auto; border: 1px solid #343b47; background: #1a1d23; border-radius: 8px; }
+    .matrix-table { min-width: 900px; width: 100%; border-collapse: collapse; font-size: 8.5px; }
+    .matrix-table th { padding: 8px 4px; color: #fbbf24 !important; font-weight: 800; border-bottom: 1px solid #343b47; text-align: center; background: #1a1d23; position: sticky; top: 0; z-index: 10; }
+    .matrix-table td { padding: 8px 4px; text-align: center; border-bottom: 1px solid #ffffff05; color: #cbd5e1; }
+    .matrix-table .unit-cell { position: sticky; left: 0; z-index: 20; background: #252a33; text-align: left; color: #22d3ee; font-weight: 900; border-right: 2px solid #343b47; padding-left: 10px; }
+
+    .archive-table { width: 100%; font-size: 10px; border-collapse: collapse; }
+    .archive-table th { padding: 12px 8px; background: #1a1d23; color: #64748b; font-weight: 800; border-bottom: 1px solid #343b47; text-align: left; }
+    .total-row { background: #2d3540; font-weight: 900; color: #22d3ee; }
+
+    /* ==========================================
+       5. STICKY COLUMN & HEADER FIXES
+       ========================================== */
+    .custom-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    }
+
+    .overflow-x-auto {
+      position: relative;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+
+    #tab-dashboardFinance table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background-color: #1c1f26;
+    }
+
+    #tab-dashboardFinance table thead th:nth-child(1),
+    #giroTable thead th:nth-child(1) {
+      position: sticky;
+      left: 0;
+      top: 0;
+      z-index: 50 !important;
+      background-color: #1c1f26 !important;
+    }
+
+    #bodyMatriksFinance tr td:nth-child(1),
+    #tbodyGiroData tr td:nth-child(1) {
+      position: -webkit-sticky !important;
+      position: sticky !important;
+      left: 0 !important;
+      z-index: 30 !important;
+      background-color: #131720 !important;
+    }
+
+    /* ==========================================
+       6. PRINT SYSTEM
+       ========================================== */
+    #nota-container { background-color: white !important; color: black !important; padding: 10mm !important; }
+    #nota-container * { color: black !important; border-color: #444 !important; }
+    #nota-container.hidden { display: none !important; }
+
+    @media print {
+      @page { size: landscape; margin: 5mm; }
+      
+      body, body * { visibility: visible !important; }
+      #sidebar, .mobile-nav, .no-print, .swal2-container { display: none !important; }
+      
+      #tab-dashboardFinance { 
+        display: block !important; 
+        position: static !important; 
+        margin-top: 0 !important; 
+      }
+
+      .card-container { display: flex !important; width: 100% !important; gap: 4px !important; }
+      .card { flex: 1 !important; padding: 4px !important; border: 1px solid #000 !important; font-size: 11px !important; text-align: center; }
+
+      table.matrix-table, table.giro-table { 
+        width: 100% !important; 
+        border-collapse: collapse !important;
+        table-layout: auto !important; 
+      }
+      
+      table.matrix-table th, table.matrix-table td, 
+      table.giro-table th, table.giro-table td { 
+        font-size: 13px !important; 
+        padding: 5px 8px !important; 
+        border: 1px solid #000 !important;
+        white-space: nowrap !important; 
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      
+      table.matrix-table tr, table.giro-table tr { page-break-inside: avoid !important; }
+      table.matrix-table thead, table.giro-table thead { display: table-header-group !important; background: #eee !important; }
+      
+      table.matrix-table td:nth-child(1), table.matrix-table th:nth-child(1),
+      table.giro-table td:nth-child(1), table.giro-table th:nth-child(1) { text-align: left !important; }
+      
+      table.matrix-table td:nth-child(3), table.matrix-table th:nth-child(3),
+      table.giro-table td:nth-child(3), table.giro-table th:nth-child(3) { text-align: left !important; }
+      
+      table.matrix-table td:not(:nth-child(1)):not(:nth-child(3)), 
+      table.matrix-table th:not(:nth-child(1)):not(:nth-child(3)),
+      table.giro-table td:not(:nth-child(1)):not(:nth-child(3)), 
+      table.giro-table th:not(:nth-child(1)):not(:nth-child(3)) { text-align: center !important; }
+
+      body { background: white !important; color: black !important; }
+    }
+
+    @media print {
+      #tab-grafikBar {
+        display: block !important;
+      }
+      .no-print, nav, #sidebar {
+        display: none !important;
+      }
+    }
+
+    @media print {
+      #tab-dashboardFinance {
+        display: none !important;
+      }
+      #tab-grafikBar {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+    }
+
+    /* ==========================================
+       7. KONTROL VISIBILITAS DESKTOP VS MOBILE
+       ========================================== */
+    @media (min-width: 769px) {
+      #sidebar { 
+        display: flex !important; 
+      }
+      .mobile-nav, #mobileNavBar { 
+        display: none !important; 
+      }
+      #tab-menu { 
+        display: none !important; 
+      }
+      main {
+        padding-bottom: 24px !important;
+      }
+    }
+
+    @media (max-width: 768px) {
+      #sidebar { 
+        display: none !important; 
+      }
+      .p-6 { padding: 10px !important; }
+      .matrix-table { font-size: 9px; } 
+      body { overflow-x: auto; padding-bottom: 70px !important; }
+
+      .mobile-nav, #mobileNavBar {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        height: 48px !important;
+        background: #1a1d23;
+        display: flex !important;
+        justify-content: space-around;
+        align-items: center;
+        border-top: 1px solid #343b47;
+        z-index: 99999 !important;
+        transform: translateZ(0);
+        box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
+      }
+
+      .nav-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        font-size: 9px;
+        font-weight: 700;
+        cursor: pointer;
+        height: 100%;
+        flex: 1;
+        transition: color 0.2s ease;
+      }
+
+      .nav-btn.active {
+        color: #22d3ee !important; 
+        background: rgba(34, 211, 238, 0.05);
+      }
+
+      [id^="tab-"] {
+        height: auto !important;
+        padding-bottom: 80px !important;
+      }
+
+      #tab-financeInput:not(.hidden) {
+        display: flex !important;
+        flex-direction: column !important;
+        height: auto !important;
+        overflow-y: visible !important;
+        padding-bottom: 100px !important;
+      }
+
+      #tab-financeInput:not(.hidden) > div,
+      #tab-financeInput:not(.hidden) .flex-1.flex {
+        display: flex !important;
+        flex-direction: column !important;
+        height: auto !important;
+        gap: 16px !important;
+        overflow: visible !important;
+      }
+
+      #tab-financeInput:not(.hidden) .w-5\/12,
+      #tab-financeInput:not(.hidden) .w-7\/12,
+      #tab-financeInput:not(.hidden) .flex-1.glass.rounded-xl {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: none !important;
+      }
+
+      #tab-po:not(.hidden), 
+      #tab-purchase:not(.hidden) {
+        display: flex !important;
+        flex-direction: column !important;
+        height: auto !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding-bottom: 90px !important;
+      }
+
+      #tab-po:not(.hidden) table thead th,
+      #tab-purchase:not(.hidden) table thead th,
+      #tab-po:not(.hidden) .sticky,
+      #tab-purchase:not(.hidden) .sticky {
+        position: static !important;
+        top: auto !important;
+        box-shadow: none !important;
+        z-index: 1 !important;
+      }
+
+      table {
+        width: max-content !important;
+        min-width: 100% !important;
+      }
+
+      tr {
+        white-space: nowrap !important;
+      }
+
+      td.whitespace-normal, 
+      th.whitespace-normal {
+        white-space: normal !important;
+      }
+    }
+
+    /* ==========================================
+       8. SCROLLBAR & CUSTOM MODALS
+       ========================================== */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #22d3ee; }
+    
+    #modalBayar .glass, #modalRevisiCepat .glass, #modalCetakAdvanced .glass {
+      width: 100% !important;
+      max-width: 55rem !important; 
+      margin: auto;
+    }
+
+    #tab-logistikAnalysis table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: #1b222d !important;
+    }
+
+    #tab-logistikAnalysis table th:nth-child(1),
+    #tab-logistikAnalysis table td:nth-child(1) {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      background-color: #151a23 !important;
+    }
+
+    #tab-logistikAnalysis table th:nth-child(2),
+    #tab-logistikAnalysis table td:nth-child(2) {
+      position: sticky;
+      left: 45px; 
+      z-index: 10;
+      background-color: #151a23 !important;
+      max-width: 120px; 
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #tab-logistikAnalysis table thead th:nth-child(1),
+    #tab-logistikAnalysis table thead th:nth-child(2) {
+      z-index: 30;
+      background-color: #1b222d !important;
+    }
+
+    #logistikAnalysisTableBody tr {
+      cursor: pointer;
+    }
+    #logistikAnalysisTableBody tr:active {
+      background-color: rgba(255, 255, 255, 0.1) !important;
+    }
+
+   /* ==========================================================
+    9. THEME LIGHT / DARK - COMFORTABLE, CONSISTENT, SAFE
+   ========================================================== */
+
+    :root {
+      --page-bg: #111827;
+      --page-bg-soft: #0f172a;
+      --surface: #1b2230;
+      --surface-strong: #212a38;
+      --surface-soft: #f8fafc;
+      --surface-panel: rgba(255,255,255,0.04);
+      --border: rgba(148,163,184,0.2);
+      --border-soft: #dfe7f1;
+      --text: #e5edf7;
+      --text-strong: #f8fafc;
+      --text-soft: #b6c2d4;
+      --text-muted: #7c8ca6;
+      --shadow-soft: 0 10px 22px rgba(15, 23, 42, 0.18);
+      --shadow-card: 0 8px 20px rgba(15, 23, 42, 0.12);
+      --accent: #22d3ee;
+      --accent-strong: #0891b2;
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.15);
+      --success: #22c55e;
+      --danger: #ef4444;
+      --muted-fill: #e2e8f0;
+    }
+
+    body.light-mode {
+      --page-bg: #f3f6fb;
+      --page-bg-soft: #edf3f9;
+      --surface: #ffffff;
+      --surface-strong: #f8fafc;
+      --surface-soft: #f8fafc;
+      --surface-panel: rgba(255,255,255,0.88);
+      --border: #dfe7f1;
+      --border-soft: #cbd5e1;
+      --text: #0f172a;
+      --text-strong: #0f172a;
+      --text-soft: #475569;
+      --text-muted: #64748b;
+      --shadow-soft: 0 12px 28px rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 8px 18px rgba(15, 23, 42, 0.05);
+      --accent: #0ea5e9;
+      --accent-strong: #0369a1;
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.12);
+      --muted-fill: #e2e8f0;
+      background: linear-gradient(180deg, var(--page-bg) 0%, var(--page-bg-soft) 100%) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode *:not(button):not(.btn):not([class*="bg-"]):not([class*="swal2-"]) {
+      transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+    }
+
+    body.light-mode main,
+    body.light-mode #mainArea,
+    body.light-mode [id^="tab-"] {
+      background: linear-gradient(180deg, #f8fafc 0%, #eef4f9 100%) !important;
+    }
+
+    body.light-mode #themeToggleBtn {
+      background: #f8fafc !important;
+      color: var(--text) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    body.light-mode #themeToggleBtn:hover {
+      background: #e2e8f0 !important;
+    }
+
+    #tab-menu {
+      background: linear-gradient(180deg, #101827 0%, #0d1722 100%) !important;
+    }
+
+    #tab-menu > div:first-child {
+      background: linear-gradient(180deg, #111c2a 0%, #0d1722 100%) !important;
+      border-color: rgba(148,163,184,0.18) !important;
+      box-shadow: 0 10px 20px rgba(2,6,23,0.18) !important;
+    }
+
+    #tab-menu [onclick^="showTab"] {
+      background: linear-gradient(135deg, rgba(28,43,60,0.98), rgba(17,27,39,0.98)) !important;
+      border-color: rgba(148,163,184,0.18) !important;
+      box-shadow: 0 10px 20px rgba(2,6,23,0.16), inset 0 1px 0 rgba(255,255,255,0.04) !important;
+    }
+
+    #tab-menu [onclick^="showTab"] span,
+    #tab-menu [onclick^="showTab"] .text-gray-200,
+    #tab-menu [onclick^="showTab"] .text-slate-200,
+    #tab-menu [onclick^="showTab"] .text-white {
+      color: #e2e8f0 !important;
+      text-shadow: none !important;
+    }
+
+    body.light-mode .sticky.top-0,
+    body.light-mode .sticky {
+      background: rgba(255,255,255,0.9) !important;
+      border-bottom-color: var(--border-soft) !important;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.05) !important;
+    }
+
+    body.light-mode #headerTitle {
+      color: #0f172a !important;
+      text-shadow: none !important;
+      letter-spacing: 0.04em !important;
+      font-weight: 800 !important;
+    }
+
+    body.light-mode .menu-title,
+    body.light-mode .app-title {
+      text-shadow: none !important;
+    }
+
+    body.light-mode #loginPage {
+      background: linear-gradient(180deg, #f3f7fb 0%, #ebf2f8 100%) !important;
+    }
+
+    body.light-mode #loginPage .glass,
+    body.light-mode aside,
+    body.light-mode nav,
+    body.light-mode header,
+    body.light-mode .glass,
+    body.light-mode .card,
+    body.light-mode section,
+    body.light-mode .mobile-nav,
+    body.light-mode .apexcharts-tooltip,
+    body.light-mode .chart-tooltip,
+    body.light-mode .matrix-scroll-container,
+    body.light-mode .archive-table {
+      background: linear-gradient(180deg, rgba(238,244,250,0.96) 0%, rgba(230,237,245,0.96) 100%) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: var(--shadow-soft) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode .sidebar-item,
+    body.light-mode .nav-btn,
+    body.light-mode .label-mini,
+    body.light-mode .menu-item-label,
+    body.light-mode .sidebar-item span,
+    body.light-mode .sidebar-item p,
+    body.light-mode .sidebar-item div,
+    body.light-mode #sideVersion {
+      color: var(--text-soft) !important;
+    }
+
+    body.light-mode .sidebar-item:hover {
+      background: rgba(14, 165, 233, 0.08) !important;
+      color: var(--text) !important;
+    }
+
+    button,
+    .btn,
+    .matrix-btn,
+    .ana-tab-btn,
+    .nav-btn {
+      position: relative;
+      transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.22s ease, background-color 0.22s ease, border-color 0.22s ease, opacity 0.2s ease;
+      will-change: transform, box-shadow, filter;
+    }
+
+    button:hover:not(:disabled),
+    .btn:hover:not(:disabled),
+    .matrix-btn:hover:not(:disabled),
+    .ana-tab-btn:hover:not(:disabled),
+    .nav-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+    }
+
+    button:active:not(:disabled),
+    .btn:active:not(:disabled),
+    .matrix-btn:active:not(:disabled),
+    .ana-tab-btn:active:not(:disabled),
+    .nav-btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.99);
+      filter: brightness(0.96);
+    }
+
+    button:focus-visible,
+    .btn:focus-visible,
+    .matrix-btn:focus-visible,
+    .ana-tab-btn:focus-visible,
+    .nav-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18), 0 8px 20px rgba(14, 165, 233, 0.12);
+    }
+
+    .matrix-btn.active,
+    .ana-tab-btn.active,
+    .nav-btn.active,
+    .active-menu {
+      box-shadow: 0 8px 18px rgba(34, 211, 238, 0.18), inset 0 1px 0 rgba(255,255,255,0.28) !important;
+    }
+
+    body.light-mode .matrix-btn.active,
+    body.light-mode .ana-tab-btn.active,
+    body.light-mode .nav-btn.active,
+    body.light-mode .active-menu {
+      box-shadow: 0 10px 22px rgba(14, 165, 233, 0.12), inset 0 1px 0 rgba(255,255,255,0.45) !important;
+    }
+
+    body.light-mode .matrix-btn.inactive,
+    body.light-mode .ana-tab-btn.inactive {
+      background: rgba(255,255,255,0.9) !important;
+      color: var(--text-soft) !important;
+      border-color: rgba(148,163,184,0.25) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 6px 14px rgba(15,23,42,0.04) !important;
+    }
+
+    body.light-mode .matrix-btn.active,
+    body.light-mode .ana-tab-btn.active {
+      background: linear-gradient(180deg, #22d3ee, #0ea5e9) !important;
+      color: #032437 !important;
+      border-color: rgba(14, 165, 233, 0.5) !important;
+      box-shadow: 0 12px 24px rgba(14,165,233,0.18), inset 0 1px 0 rgba(255,255,255,0.45) !important;
+    }
+
+    body.light-mode button[class*="bg-cyan-600"],
+    body.light-mode button[class*="bg-emerald-600"],
+    body.light-mode button[class*="bg-red-600"],
+    body.light-mode button[class*="bg-amber-600"],
+    body.light-mode button[class*="bg-orange-600"],
+    body.light-mode button[class*="bg-indigo-600"],
+    body.light-mode button[class*="bg-sky-600"],
+    body.light-mode .btn-primary,
+    body.light-mode .btn-success,
+    body.light-mode .btn-danger,
+    body.light-mode .btn-warning {
+      box-shadow: 0 10px 20px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255,255,255,0.22) !important;
+      text-shadow: none !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+    }
+
+    body.light-mode button[class*="bg-cyan-600"],
+    body.light-mode .btn-primary {
+      background: linear-gradient(180deg, #06b6d4, #0ea5e9) !important;
+      color: #ecfeff !important;
+    }
+
+    body.light-mode button[class*="bg-emerald-600"],
+    body.light-mode .btn-success {
+      background: linear-gradient(180deg, #10b981, #059669) !important;
+      color: #ecfdf5 !important;
+    }
+
+    body.light-mode button[class*="bg-red-600"],
+    body.light-mode .btn-danger {
+      background: linear-gradient(180deg, #ef4444, #dc2626) !important;
+      color: #fff1f2 !important;
+    }
+
+    body.light-mode button[class*="bg-amber-600"],
+    body.light-mode button[class*="bg-orange-600"],
+    body.light-mode .btn-warning {
+      background: linear-gradient(180deg, #f59e0b, #d97706) !important;
+      color: #fff7ed !important;
+    }
+
+    body.light-mode .active-menu {
+      background: linear-gradient(90deg, rgba(14, 165, 233, 0.12), rgba(59, 130, 246, 0.08)) !important;
+      color: var(--accent-strong) !important;
+      border-left-color: var(--accent-strong) !important;
+      box-shadow: inset 0 0 0 1px rgba(3, 105, 161, 0.08), 0 8px 20px rgba(14, 165, 233, 0.08) !important;
+    }
+
+    body.light-mode .nav-btn.active {
+      color: var(--accent-strong) !important;
+      background: rgba(14, 165, 233, 0.08) !important;
+    }
+
+    body.light-mode .menu-title,
+    body.light-mode .app-title {
+      color: #f59e0b !important;
+      text-shadow: 0 0 10px rgba(245, 158, 11, 0.14) !important;
+    }
+
+    body.light-mode .text-gray-500,
+    body.light-mode .text-gray-600,
+    body.light-mode .text-slate-400,
+    body.light-mode .text-slate-500,
+    body.light-mode .text-slate-600,
+    body.light-mode .text-slate-700,
+    body.light-mode .text-slate-800,
+    body.light-mode .text-slate-900,
+    body.light-mode .text-zinc-500,
+    body.light-mode .text-zinc-600,
+    body.light-mode .text-black,
+    body.light-mode .text-gray-950,
+    body.light-mode .text-slate-950,
+    body.light-mode .text-slate-300 {
+      color: #475569 !important;
+    }
+
+    body.light-mode [id^="tab-"] .text-gray-300,
+    body.light-mode [id^="tab-"] .text-slate-300,
+    body.light-mode [id^="tab-"] .text-gray-400,
+    body.light-mode [id^="tab-"] .text-slate-800,
+    body.light-mode [id^="tab-"] .text-slate-900 {
+      color: #475569 !important;
+    }
+
+    body.light-mode .bg-slate-900,
+    body.light-mode .bg-slate-800,
+    body.light-mode .bg-slate-700,
+    body.light-mode .bg-slate-950,
+    body.light-mode .bg-gray-900,
+    body.light-mode .bg-gray-800,
+    body.light-mode .bg-gray-700,
+    body.light-mode .bg-neutral-900,
+    body.light-mode .bg-neutral-800,
+    body.light-mode .bg-neutral-700,
+    body.light-mode .bg-neutral-950,
+    body.light-mode .bg-\[#101827\],
+    body.light-mode .bg-\[#0f172a\],
+    body.light-mode .bg-\[#111827\],
+    body.light-mode .bg-\[#1a1f26\],
+    body.light-mode .bg-\[#1a1d23\],
+    body.light-mode .bg-\[#161920\],
+    body.light-mode [class*="bg-slate-900"],
+    body.light-mode [class*="bg-gray-900"],
+    body.light-mode [class*="bg-neutral-900"],
+    body.light-mode [class*="bg-slate-800"],
+    body.light-mode [class*="bg-neutral-800"] {
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(240,244,249,0.96) 100%) !important;
+      border-color: var(--border-soft) !important;
+      color: var(--text) !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+
+    body.light-mode p,
+    body.light-mode h1,
+    body.light-mode h2,
+    body.light-mode h3,
+    body.light-mode h4,
+    body.light-mode h5,
+    body.light-mode h6,
+    body.light-mode label,
+    body.light-mode li,
+    body.light-mode td,
+    body.light-mode th,
+    body.light-mode small,
+    body.light-mode div,
+    body.light-mode span:not(button span):not(.text-cyan-300):not(.text-cyan-400):not(.text-cyan-500):not(.text-emerald-400):not(.text-green-400):not(.text-orange-400):not(.text-red-400):not(.text-blue-400):not(.text-amber-400):not(.text-violet-400):not(.text-purple-400):not(.text-indigo-400):not(.text-sky-400):not(.text-lime-400):not(.text-teal-400) {
+      color: #1f2937 !important;
+    }
+
+    body.light-mode .text-cyan-300,
+    body.light-mode .text-cyan-400,
+    body.light-mode .text-cyan-500,
+    body.light-mode .text-emerald-400,
+    body.light-mode .text-green-400,
+    body.light-mode .text-orange-400,
+    body.light-mode .text-red-400,
+    body.light-mode .text-blue-400,
+    body.light-mode .text-amber-400,
+    body.light-mode .text-violet-400,
+    body.light-mode .text-purple-400,
+    body.light-mode .text-indigo-400,
+    body.light-mode .text-sky-400,
+    body.light-mode .text-lime-400,
+    body.light-mode .text-teal-400 {
+      color: var(--accent-strong) !important;
+    }
+
+    #headerTitle {
+      color: #bfe7ff !important;
+      letter-spacing: 0.04em !important;
+      text-shadow: 0 0 12px rgba(103, 232, 249, 0.18) !important;
+      transition: color 0.25s ease, text-shadow 0.25s ease;
+    }
+
+    body.light-mode .input-field,
+    body.light-mode select,
+    body.light-mode textarea,
+    body.light-mode input,
+    body.light-mode .chart-select {
+      background-color: #ffffff !important;
+      border: 1px solid var(--border-soft) !important;
+      color: var(--text) !important;
+      box-shadow: inset 0 1px 2px rgba(148,163,184,0.12) !important;
+    }
+
+    body.light-mode #tab-search .glass,
+    body.light-mode #tab-analisa .glass,
+    body.light-mode #tab-paymentSearch .glass,
+    body.light-mode #tab-financeInput,
+    body.light-mode #tab-financeInput .glass,
+    body.light-mode #tab-financeInput .w-5\/12,
+    body.light-mode #tab-financeInput .flex-1.glass {
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.96) 100%) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: var(--shadow-card) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-search .glass,
+    body.light-mode #tab-analisa .glass,
+    body.light-mode #tab-paymentSearch .glass {
+      background: linear-gradient(180deg, rgba(255,255,255,0.94) 0%, rgba(248,250,252,0.98) 100%) !important;
+    }
+
+    body.light-mode #tab-search .bg-\[#1a1f26\],
+    body.light-mode #tab-analisa .bg-\[#1a1d23\],
+    body.light-mode #tab-paymentSearch .bg-\[#1a1d23\],
+    body.light-mode #tab-search .bg-\[#161920\],
+    body.light-mode #tab-analisa .bg-\[#161920\],
+    body.light-mode #tab-financeInput .bg-neutral-800,
+    body.light-mode #tab-financeInput .bg-neutral-900,
+    body.light-mode #tab-financeInput .bg-neutral-950,
+    body.light-mode #tab-financeInput .bg-slate-900\/40,
+    body.light-mode #tab-financeInput .bg-slate-900\/80,
+    body.light-mode #tab-financeInput .bg-neutral-550 {
+      background-color: rgba(255,255,255,0.9) !important;
+      border-color: var(--border-soft) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-search .bg-\[#1a1f26\] th,
+    body.light-mode #tab-search .bg-\[#161920\] th,
+    body.light-mode #tab-analisa thead tr,
+    body.light-mode #tab-paymentSearch thead tr,
+    body.light-mode #tab-financeInput thead tr {
+      background-color: #edf2f7 !important;
+      color: var(--text-soft) !important;
+      border-color: var(--border-soft) !important;
+    }
+
+    body.light-mode #tab-search .matrix-btn.inactive,
+    body.light-mode #tab-analisa .ana-tab-btn.inactive,
+    body.light-mode #tab-paymentSearch .matrix-btn.inactive {
+      background: rgba(255,255,255,0.9) !important;
+      color: var(--text) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8) !important;
+    }
+
+    body.light-mode #tab-search .bg-yellow-500,
+    body.light-mode #tab-search .bg-slate-700,
+    body.light-mode #tab-analisa .bg-cyan-500,
+    body.light-mode #tab-analisa .bg-slate-700 {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 10px 18px rgba(15,23,42,0.08) !important;
+    }
+
+    body.light-mode #tab-search .bg-yellow-500 {
+      background: linear-gradient(180deg, #facc15, #eab308) !important;
+      color: #111827 !important;
+      border-color: rgba(234, 179, 8, 0.5) !important;
+    }
+
+    body.light-mode #tab-search .bg-slate-700,
+    body.light-mode #tab-analisa .bg-slate-700 {
+      background: linear-gradient(180deg, #475569, #334155) !important;
+      color: #f8fafc !important;
+      border-color: rgba(148,163,184,0.45) !important;
+    }
+
+    body.light-mode #tab-analisa .bg-cyan-500 {
+      background: linear-gradient(180deg, #22d3ee, #0ea5e9) !important;
+      color: #062435 !important;
+      border-color: rgba(14,165,233,0.6) !important;
+    }
+
+    body.light-mode .tab-pane,
+    body.light-mode #tab-search,
+    body.light-mode #tab-analisa,
+    body.light-mode #tab-paymentSearch,
+    body.light-mode #tab-dashboardFinance,
+    body.light-mode #tab-financeInput,
+    body.light-mode #tab-menu,
+    body.light-mode #tab-logistikAnalysis {
+      background: linear-gradient(180deg, #edf4fa 0%, #e9eef5 100%) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis input,
+    body.light-mode #tab-logistikAnalysis button,
+    body.light-mode #tab-logistikAnalysis .glass,
+    body.light-mode #tab-logistikAnalysis table,
+    body.light-mode #tab-logistikAnalysis th,
+    body.light-mode #tab-logistikAnalysis td {
+      color: #1f2937 !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis input {
+      background: rgba(255,255,255,0.9) !important;
+      border-color: rgba(148,163,184,0.32) !important;
+      color: #1f2937 !important;
+      box-shadow: inset 0 1px 2px rgba(148,163,184,0.1) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis button {
+      box-shadow: 0 8px 16px rgba(15,23,42,0.06), inset 0 1px 0 rgba(255,255,255,0.35) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis .glass,
+    body.light-mode #tab-logistikAnalysis table {
+      background: linear-gradient(180deg, rgba(239,245,250,0.96) 0%, rgba(230,237,244,0.96) 100%) !important;
+      border-color: rgba(148,163,184,0.26) !important;
+      box-shadow: 0 8px 18px rgba(15,23,42,0.05) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis thead th,
+    body.light-mode #tab-logistikAnalysis table thead th {
+      background: linear-gradient(180deg, #eaf2f8 0%, #dfeaf5 100%) !important;
+      color: #0f172a !important;
+      border-color: rgba(148,163,184,0.22) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis tbody td,
+    body.light-mode #tab-logistikAnalysis tbody tr {
+      background: rgba(255,255,255,0.56) !important;
+      color: #1f2937 !important;
+      border-color: rgba(148,163,184,0.18) !important;
+    }
+
+    body.light-mode #tab-logistikAnalysis tbody tr:hover {
+      background: rgba(14,165,233,0.05) !important;
+    }
+
+    body.light-mode .matrix-table thead th,
+    body.light-mode .archive-table th,
+    body.light-mode table thead th,
+    body.light-mode table thead tr,
+    body.light-mode #giroTable thead th,
+    body.light-mode #giroTable thead tr,
+    body.light-mode #tab-dashboardFinance table thead tr,
+    body.light-mode #tab-dashboardFinance table thead th {
+      background: linear-gradient(180deg, #eaf1f8 0%, #dfeaf5 100%) !important;
+      color: #0f172a !important;
+      border-color: var(--border-soft) !important;
+      text-shadow: none !important;
+    }
+
+    body.light-mode .matrix-table td,
+    body.light-mode table tbody td,
+    body.light-mode #tbodyGiroData td,
+    body.light-mode #bodyMatriksFinance td {
+      background: rgba(255,255,255,0.72) !important;
+      color: var(--text) !important;
+      border-color: rgba(148,163,184,0.18) !important;
+    }
+
+    body.light-mode .glass,
+    body.light-mode .card,
+    body.light-mode #tab-dashboardFinance .card,
+    body.light-mode #tab-dashboardFinance .glass,
+    body.light-mode #tab-search .glass,
+    body.light-mode #tab-analisa .glass,
+    body.light-mode #tab-paymentSearch .glass,
+    body.light-mode #tab-financeInput .glass,
+    body.light-mode .bg-slate-900\/80,
+    body.light-mode .bg-neutral-900,
+    body.light-mode .bg-neutral-800,
+    body.light-mode .bg-neutral-950 {
+      background: linear-gradient(180deg, rgba(234,242,249,0.96) 0%, rgba(222,232,241,0.96) 100%) !important;
+      border-color: rgba(148,163,184,0.28) !important;
+      box-shadow: 0 8px 16px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.35) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-dashboardFinance {
+      background: linear-gradient(180deg, #eef4f8 0%, #e7edf3 100%) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-dashboardFinance .card,
+    body.light-mode #tab-dashboardFinance .glass,
+    body.light-mode #tab-dashboardFinance .bg-slate-900\/80,
+    body.light-mode #tab-dashboardFinance .bg-neutral-900,
+    body.light-mode #tab-dashboardFinance .bg-neutral-800 {
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(246,249,252,0.96) 100%) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: var(--shadow-card) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-dashboardFinance .card span,
+    body.light-mode #tab-dashboardFinance .card h2,
+    body.light-mode #tab-dashboardFinance .card small,
+    body.light-mode #tab-dashboardFinance .card div,
+    body.light-mode #tab-dashboardFinance .card p,
+    body.light-mode #tab-dashboardFinance .card .text-gray-400,
+    body.light-mode #tab-dashboardFinance .card .text-gray-500,
+    body.light-mode #tab-dashboardFinance .card .text-slate-400,
+    body.light-mode #tab-dashboardFinance .card .text-slate-500,
+    body.light-mode #tab-dashboardFinance .card .text-white {
+      color: inherit !important;
+    }
+
+    body.light-mode #tab-dashboardFinance .card .text-gray-400,
+    body.light-mode #tab-dashboardFinance .card .text-gray-500,
+    body.light-mode #tab-dashboardFinance .card .text-slate-400,
+    body.light-mode #tab-dashboardFinance .card .text-slate-500 {
+      color: #475569 !important;
+    }
+
+    body.light-mode #tab-dashboardFinance .text-cyan-300,
+    body.light-mode #tab-dashboardFinance .text-cyan-400,
+    body.light-mode #tab-dashboardFinance .text-amber-400,
+    body.light-mode #tab-dashboardFinance .text-orange-400,
+    body.light-mode #tab-dashboardFinance .text-emerald-400,
+    body.light-mode #tab-dashboardFinance .text-purple-400,
+    body.light-mode #tab-dashboardFinance .text-amber-500,
+    body.light-mode #tab-dashboardFinance .text-cyan-500 {
+      color: var(--accent-strong) !important;
+    }
+
+    body.light-mode #tab-dashboardFinance table thead tr,
+    body.light-mode #tab-dashboardFinance table thead th,
+    body.light-mode #tab-dashboardFinance #giroTable thead tr,
+    body.light-mode #tab-dashboardFinance #giroTable thead th {
+      background: linear-gradient(180deg, #edf3f8 0%, #e5edf6 100%) !important;
+      color: #0f172a !important;
+      border-color: var(--border-soft) !important;
+    }
+
+    body.light-mode #tab-dashboardFinance table thead th,
+    body.light-mode #tab-dashboardFinance #giroTable thead th {
+      color: #0f172a !important;
+      font-weight: 800 !important;
+      text-shadow: none !important;
+    }
+
+    body.light-mode #tab-dashboardFinance table tbody td,
+    body.light-mode #tab-dashboardFinance #tbodyGiroData td,
+    body.light-mode #tab-dashboardFinance #bodyMatriksFinance td {
+      color: var(--text) !important;
+      background: rgba(255,255,255,0.38) !important;
+      border-color: rgba(148,163,184,0.15) !important;
+    }
+
+    body.light-mode #tab-menu {
+      background: linear-gradient(180deg, #f3f7fb 0%, #edf3f9 100%) !important;
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-menu .bg-\[#0b0f17\],
+    body.light-mode #tab-menu .bg-\[#07090e\],
+    body.light-mode #tab-menu .bg-\[#12161f\],
+    body.light-mode #tab-menu .min-h-screen,
+    body.light-mode #tab-menu .w-full.max-w-md {
+      background: linear-gradient(180deg, #f8fafc 0%, #eef4f9 100%) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+
+    body.light-mode #tab-menu [onclick^="showTab"] {
+      background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(240,246,251,0.98)) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: 0 10px 18px rgba(15,23,42,0.06), inset 0 1px 0 rgba(255,255,255,0.8) !important;
+    }
+
+    body.light-mode #tab-menu [onclick^="showTab"] span,
+    body.light-mode #tab-menu [onclick^="showTab"] .text-gray-200,
+    body.light-mode #tab-menu [onclick^="showTab"] .text-slate-200,
+    body.light-mode #tab-menu [onclick^="showTab"] .text-white {
+      color: #0f172a !important;
+      text-shadow: none !important;
+      font-weight: 700 !important;
+    }
+
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-cyan-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-blue-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-emerald-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-indigo-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-violet-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-teal-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-sky-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-amber-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-orange-300,
+    body.light-mode #tab-menu [onclick^="showTab"] .group-hover\:text-yellow-300 {
+      color: var(--text) !important;
+    }
+
+    body.light-mode #tab-menu [onclick^="showTab"] .w-11.h-11 {
+      box-shadow: 0 10px 18px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.25) !important;
+    }
+
+    body.light-mode #tab-search .bg-green-600\/25,
+    body.light-mode #tab-search .bg-red-600\/25,
+    body.light-mode #tab-analisa .bg-green-600\/25,
+    body.light-mode #tab-analisa .bg-red-600\/25,
+    body.light-mode #tab-paymentSearch .bg-green-600\/25,
+    body.light-mode #tab-paymentSearch .bg-red-600\/25 {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.3) !important;
+    }
+
+    body.light-mode #tab-search .bg-green-600\/25,
+    body.light-mode #tab-analisa .bg-green-600\/25,
+    body.light-mode #tab-paymentSearch .bg-green-600\/25 {
+      background-color: rgba(34, 197, 94, 0.14) !important;
+      color: #166534 !important;
+      border-color: rgba(34, 197, 94, 0.35) !important;
+    }
+
+    body.light-mode #tab-search .bg-red-600\/25,
+    body.light-mode #tab-analisa .bg-red-600\/25,
+    body.light-mode #tab-paymentSearch .bg-red-600\/25 {
+      background-color: rgba(239, 68, 68, 0.12) !important;
+      color: #991b1b !important;
+      border-color: rgba(239, 68, 68, 0.3) !important;
+    }
+
+    body.light-mode #tab-financeInput button.bg-amber-600,
+    body.light-mode #tab-financeInput button.bg-emerald-600,
+    body.light-mode #tab-financeInput button.bg-cyan-600,
+    body.light-mode #tab-financeInput button.bg-red-600 {
+      box-shadow: 0 10px 18px rgba(15, 23, 42, 0.12) !important;
+    }
+
+    body.light-mode .input-field::placeholder,
+    body.light-mode input::placeholder,
+    body.light-mode textarea::placeholder {
+      color: var(--text-muted) !important;
+    }
+
+    body.light-mode .progress-bar {
+      background: var(--muted-fill) !important;
+      box-shadow: inset 0 1px 2px rgba(15,23,42,0.06) !important;
+    }
+
+    body.light-mode table {
+      background-color: #ffffff !important;
+      border-collapse: collapse !important;
+    }
+
+    body.light-mode th {
+      background-color: #e2e8f0 !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border-soft) !important;
+    }
+
+    body.light-mode td {
+      background-color: #ffffff !important;
+      color: var(--text) !important;
+      border: 1px solid #e2e8f0 !important;
+    }
+
+    body.light-mode tr:nth-child(even) td,
+    body.light-mode tr:nth-child(even) th {
+      background-color: #f8fafc !important;
+    }
+
+    body.light-mode .unit-cell,
+    body.light-mode tr td:first-child,
+    body.light-mode th:first-child {
+      background-color: #edf2f7 !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border-soft) !important;
+    }
+
+    body.light-mode .apexcharts-text tspan,
+    body.light-mode .apexcharts-xaxis-label tspan,
+    body.light-mode .apexcharts-yaxis-label tspan,
+    body.light-mode .apexcharts-legend-text,
+    body.light-mode text {
+      fill: #334155 !important;
+      color: #334155 !important;
+      font-weight: 600 !important;
+    }
+
+    body.light-mode .apexcharts-tooltip * {
+      color: var(--text) !important;
+      background-color: #ffffff !important;
+    }
+
+    body.light-mode .matrix-scroll-container,
+    body.light-mode .archive-table,
+    body.light-mode .glass,
+    body.light-mode .card {
+      box-shadow: var(--shadow-card) !important;
+    }
+
+    body.light-mode .bg-slate-900,
+    body.light-mode .bg-slate-800,
+    body.light-mode .bg-slate-700,
+    body.light-mode [class*="bg-slate-"]:not(button):not(.btn),
+    body.light-mode [class*="bg-gray-"]:not(button):not(.btn),
+    body.light-mode [class*="bg-zinc-"]:not(button):not(.btn) {
+      background-color: var(--surface) !important;
+      border-color: var(--border) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] {
+      background: linear-gradient(180deg, #f4f8fc 0%, #eef4fa 100%) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] .glass,
+    body.light-mode [id^="tab-financeInput"] .bg-white\/5,
+    body.light-mode [id^="tab-financeInput"] .bg-white\/10,
+    body.light-mode [id^="tab-financeInput"] .bg-black\/5,
+    body.light-mode [id^="tab-financeInput"] .bg-black\/10,
+    body.light-mode [id^="tab-financeInput"] table,
+    body.light-mode [id^="tab-financeInput"] th,
+    body.light-mode [id^="tab-financeInput"] td {
+      background-color: rgba(255,255,255,0.96) !important;
+      border-color: var(--border-soft) !important;
+      color: var(--text) !important;
+      box-shadow: none !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] .input-field,
+    body.light-mode [id^="tab-financeInput"] select,
+    body.light-mode [id^="tab-financeInput"] input,
+    body.light-mode [id^="tab-financeInput"] textarea {
+      background-color: #ffffff !important;
+      border: 1px solid var(--border-soft) !important;
+      color: var(--text) !important;
+      box-shadow: inset 0 1px 2px rgba(148,163,184,0.12) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] .label-mini,
+    body.light-mode [id^="tab-financeInput"] .text-gray-500,
+    body.light-mode [id^="tab-financeInput"] .text-gray-400,
+    body.light-mode [id^="tab-financeInput"] .text-slate-400,
+    body.light-mode [id^="tab-financeInput"] .text-slate-500, 
+    body.light-mode [id^="tab-financeInput"] .text-white,
+    body.light-mode [id^="tab-financeInput"] .text-white\/50 {
+      color: var(--text-soft) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] .text-cyan-400,
+    body.light-mode [id^="tab-financeInput"] .text-orange-400,
+    body.light-mode [id^="tab-financeInput"] .text-blue-400,
+    body.light-mode [id^="tab-financeInput"] .text-pink-400,
+    body.light-mode [id^="tab-financeInput"] .text-green-400,
+    body.light-mode [id^="tab-financeInput"] .text-yellow-300 {
+      color: var(--accent-strong) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] .bg-black\/5,
+    body.light-mode [id^="tab-financeInput"] .bg-black\/10 {
+      background-color: rgba(148,163,184,0.08) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] button:not(.bg-cyan-500):not(.bg-orange-500):not(.bg-yellow-500):not(.bg-green-600):not(.bg-red-600):not(.bg-emerald-600) {
+      background-color: #f8fafc !important;
+      color: var(--text) !important;
+      border-color: var(--border-soft) !important;
+    }
+
+    body.light-mode [id^="tab-financeInput"] button.bg-cyan-500,
+    body.light-mode [id^="tab-financeInput"] button.bg-orange-500,
+    body.light-mode [id^="tab-financeInput"] button.bg-yellow-500,
+    body.light-mode [id^="tab-financeInput"] button.bg-green-600,
+    body.light-mode [id^="tab-financeInput"] button.bg-red-600,
+    body.light-mode [id^="tab-financeInput"] button.bg-emerald-600 {
+      box-shadow: 0 10px 18px rgba(15, 23, 42, 0.12) !important;
+    }
+
+    /* DIKECUALIKAN UNTUK TOMBOL SWEETALERT & TOMBOL BERWARNA */
+    body.light-mode button:not(.swal2-styled):not(.swal2-confirm):not(.swal2-cancel):not(.swal2-deny):not(.swal2-close):not([class*="bg-"]) {
+      background-color: var(--surface) !important;
+      color: var(--text) !important;
+      border-color: var(--border-soft) !important;
+    }
+
+    body:not(.light-mode) {
+      background-color: var(--page-bg) !important;
+      color: var(--text) !important;
+    }
+
+    body:not(.light-mode) .glass,
+    body:not(.light-mode) .card,
+    body:not(.light-mode) section,
+    body:not(.light-mode) aside,
+    body:not(.light-mode) nav,
+    body:not(.light-mode) header,
+    body:not(.light-mode) .matrix-scroll-container,
+    body:not(.light-mode) .archive-table,
+    body:not(.light-mode) .mobile-nav {
+      background-color: rgba(31, 36, 48, 0.96) !important;
+      border-color: rgba(148, 163, 184, 0.18) !important;
+      box-shadow: var(--shadow-soft) !important;
+    }
+
+    body:not(.light-mode) .sidebar-item,
+    body.light-mode .sidebar-item:hover {
+      background: rgba(14, 165, 233, 0.08) !important;
+      color: var(--text) !important;
+    }
+
+    body:not(.light-mode) .sidebar-item,
+    body:not(.light-mode) .nav-btn,
+    body:not(.light-mode) .label-mini,
+    body:not(.light-mode) .menu-item-label {
+      color: var(--text-soft) !important;
+    }
+
+    body:not(.light-mode) .sidebar-item:hover {
+      background: rgba(255,255,255,0.06) !important;
+      color: #ffffff !important;
+    }
+
+    body:not(.light-mode) .active-menu {
+      background: rgba(34, 211, 238, 0.08) !important;
+      color: #67e8f9 !important;
+      border-left-color: #67e8f9 !important;
+    }
+
+    /* ==========================================================
+       DUKUNGAN GLOBAL UNTUK SEMUA DIV MODAL (REVISI, PAYMENT, DLL)
+       (Otomatis menyesuaikan Mode Terang & Gelap + Tombol Aman)
+       ========================================================== */
+    body.light-mode [id*="modal" i] > div,
+    body.light-mode [id*="Modal"] > div,
+    body.light-mode .modal > div,
+    body.light-mode [role="dialog"],
+    body.light-mode div.fixed.inset-0 > div {
+      background-color: #ffffff !important;
+      border-color: var(--border-soft) !important;
+      color: #0f172a !important;
+      box-shadow: 0 20px 35px rgba(15, 23, 42, 0.15) !important;
+    }
+
+    /* Memastikan backdrop/overlay belakang modal tetap gelap transparan */
+    body.light-mode [id*="modal" i].fixed.inset-0,
+    body.light-mode [id*="Modal"].fixed.inset-0,
+    body.light-mode .modal.fixed.inset-0,
+    body.light-mode div.fixed.inset-0 {
+      background-color: rgba(15, 23, 42, 0.55) !important;
+    }
+
+    /* Semua teks putih/pudar di dalam seluruh div modal menjadi gelap pekat */
+    body.light-mode [id*="modal" i] [class*="text-white"]:not(button):not(.btn):not([class*="bg-"]),
+    body.light-mode [id*="Modal"] [class*="text-white"]:not(button):not(.btn):not([class*="bg-"]),
+    body.light-mode .modal [class*="text-white"]:not(button):not(.btn):not([class*="bg-"]),
+    body.light-mode [role="dialog"] [class*="text-white"]:not(button):not(.btn):not([class*="bg-"]),
+    body.light-mode div.fixed.inset-0 [class*="text-white"]:not(button):not(.btn):not([class*="bg-"]),
+    body.light-mode [class*="text-white"]:not(button):not(.btn):not([class*="bg-red-"]):not([class*="bg-emerald-"]):not([class*="bg-cyan-"]):not([class*="bg-blue-"]):not([class*="bg-amber-"]):not([class*="bg-gray-600"]):not([class*="swal2-"]) {
+      color: #0f172a !important;
+    }
+
+    /* Menjaga teks di dalam tombol agar tetap putih bersih sesuai warna aslinya */
+    body.light-mode button [class*="text-white"],
+    body.light-mode .btn [class*="text-white"],
+    body.light-mode button.text-white,
+    body.light-mode .btn.text-white {
+      color: #ffffff !important;
+    }
+
+    /* Perjelas elemen spesifik dalam modal pembayaran/revisi/summary */
+    body.light-mode #netto_val_pro,
+    body.light-mode #txt_total_pro,
+    body.light-mode #m_id_display,
+    body.light-mode #info_jadwal,
+    body.light-mode #historyListPro span:first-child {
+      color: #0f172a !important;
+    }
+
+    /* ========================================================================= */
+/* STYLING SWEETALERT UNTUK MODE GELAP & TERANG (DIPERBAIKI)                */
+/* ========================================================================= */
+
+/* 1. Default / Mode Gelap (Saat tidak ada class light-mode di body) */
+.swal2-popup {
+  background-color: #111622 !important; /* Hitam / Gelap */
+  color: #f1f5f9 !important;          /* Teks terang */
+}
+
+/* 2. Saat Mode Terang Aktif (Hanya ketika body memiliki class light-mode) */
+body.light-mode .swal2-popup {
+  background-color: #ffffff !important; /* Putih bersih */
+  color: #0f172a !important;          /* Teks gelap */
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+}
+
+.swal2-title, .swal2-html-container {
+  color: inherit !important;
+}
+
+/* Memastikan opsi di dalam select dropdown terbaca jelas */
+select option {
+  background-color: #0f1115;
+  color: #ffffff;
+}
+/* ========================================================================= */
+/* KONTRAS OTOMATIS TEKS GRAFIK (DARK & LIGHT MODE)                          */
+/* ========================================================================= */
+
+/* 1. Default (Mode Gelap): Teks di dalam grafik otomatis putih */
+svg text, 
+.chart-container text, 
+canvas {
+  fill: #f8fafc !important; 
+  color: #f8fafc !important;
+}
+
+/* 2. Saat Mode Terang Aktif (Mendukung berbagai penamaan kelas light mode) */
+html.light svg text,
+body.light svg text,
+.light-mode svg text,
+[data-theme="light"] svg text,
+html.light-mode .chart-container text,
+body.light-mode canvas,
+.light-mode canvas {
+  fill: #0f172a !important; /* Hitam / Abu-abu sangat gelap */
+  color: #0f172a !important;
+}
+/* ========================================================================= */
+/* OTOMATIS WARNA SEMUA MODAL & SHOW DETAIL (DARK & LIGHT MODE)             */
+/* ========================================================================= */
+
+/* 1. Default (Mode Gelap) */
+.modal, 
+.modal-content, 
+.modal-box,
+.detail-modal,
+div[id*="modal"],
+div[class*="modal"] {
+  background-color: #111622 !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 2. Saat Mode Terang Aktif (body.light-mode) */
+body.light-mode .modal,
+body.light-mode .modal-content,
+body.light-mode .modal-box,
+body.light-mode .detail-modal,
+body.light-mode div[id*="modal"],
+body.light-mode div[class*="modal"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Menyesuaikan teks label atau sub-teks di dalam modal saat mode terang */
+body.light-mode .modal label,
+body.light-mode .modal-content span,
+body.light-mode .modal-box p,
+body.light-mode div[id*="modal"] .text-gray-400 {
+  color: #475569 !important;
+}
+
+/* Menyesuaikan baris tabel di dalam modal saat mode terang */
+body.light-mode .modal table th,
+body.light-mode .modal-box table th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+body.light-mode .modal table td,
+body.light-mode .modal-box table td {
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
