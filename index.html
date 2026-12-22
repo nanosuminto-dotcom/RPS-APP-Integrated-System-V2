@@ -1194,30 +1194,33 @@
       </div>
 
       <div class="col-span-2 lg:col-span-3 flex gap-2 h-8">
-        <button onclick="clearBeliFilter()" class="flex-1 bg-gray-700/50 hover:bg-gray-600 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-white/10">RESET</button>
-        <button onclick="openModalTambahInvoice()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-blue-400/20">+ INVOICE</button>
-        <button onclick="openImportBeli()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-emerald-400/20">IMPORT</button>
-      </div>
+  <button onclick="clearBeliFilter()" class="flex-1 bg-gray-700/50 hover:bg-gray-600 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-white/10">RESET</button>
+  <button onclick="openModalTambahInvoice()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-blue-400/20">+ INVOICE</button>
+  <button onclick="openImportBeli()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-emerald-400/20">IMPORT</button>
+  <button onclick="SicronBeli()" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-amber-400/20">SICRONBELI</button>
+</div>
     </div>
   </div>
 
   <div class="glass overflow-hidden flex-1 flex flex-col min-h-0">
-    <div class="overflow-y-auto flex-1 scrollbar-thin">
-      <table class="w-full text-left border-collapse text-[11px]">
-        <thead class="sticky top-0 bg-[#1a1f26] z-10 shadow-sm">
-          <tr class="text-gray-400 border-b border-white/10 uppercase font-black">
-            <th class="p-3 w-20">Tgl Inv</th>
-            <th class="p-3 w-32 text-cyan-400">No Invoice</th>
-            <th class="p-3">Supplier</th>
-            <th class="p-3 w-24">Cabang</th>
-            <th class="p-3 w-24 text-orange-300">Jth Tempo</th>
-            <th class="p-3 text-right">Nominal</th>
-            <th class="p-3 text-center w-16">Status</th>
-          </tr>
-        </thead>
-        <tbody id="beliTableBody" class="divide-y divide-white/[0.02]"></tbody>
-      </table>
-    </div>
+  <div class="overflow-y-auto flex-1 scrollbar-thin">
+    <table class="w-full text-left border-collapse text-[11px]">
+      <thead class="sticky top-0 bg-[#1a1f26] z-10 shadow-sm">
+        <tr class="text-gray-400 border-b border-white/10 uppercase font-black">
+          <th class="p-3 w-20">Tgl Inv</th>
+          <th class="p-3 w-32 text-cyan-400">No Invoice</th>
+          <th class="p-3">Supplier</th>
+          <th class="p-3 w-24">Cabang</th>
+          <th class="p-3 w-24 text-orange-300">Jth Tempo</th>
+          <th class="p-3 text-right">Nominal</th>
+          <th class="p-3 text-center w-16">Status</th>
+          <th class="p-3 text-center w-28 text-emerald-300">Cek</th>
+        </tr>
+      </thead>
+      <tbody id="beliTableBody" class="divide-y divide-white/[0.02]"></tbody>
+    </table>
+  </div>
+</div>
     
     <div class="flex items-center justify-between p-3 bg-white/[0.02] border-t border-white/10 text-[10px] font-bold shrink-0">
       <div class="ml-2 uppercase">DATA <span id="beliRange" class="text-cyan-400 font-mono">0-0</span> DARI <span id="beliTotal">0</span></div>
@@ -1300,15 +1303,16 @@
         <input type="text" id="filterAllocKe" onkeyup="applyAllocFilter()" class="input-field text-[10px] h-8 bg-cyan-500/5 border-cyan-500/20 w-full px-2 rounded" placeholder="Filter Ke...">
       </div>
 
-      <div class="col-span-2 lg:col-span-3">
+      <div class="col-span-2 lg:col-span-2">
         <label class="block text-[7px] text-cyan-500 font-black uppercase mb-1 tracking-wider">Cari Data</label>
         <input type="text" id="filterAllocCari" onkeyup="applyAllocFilter()" class="input-field text-[10px] h-8 bg-cyan-500/5 border-cyan-500/20 w-full px-2 rounded" placeholder="No.Nota / Keterangan...">
       </div>
 
-      <div class="col-span-2 lg:col-span-3 flex gap-2 h-8">
+      <div class="col-span-2 lg:col-span-4 flex gap-1.5 h-8">
         <button type="button" onclick="clearAllocFilter()" class="flex-1 bg-gray-700/50 hover:bg-gray-600 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-white/10">RESET</button>
         <button type="button" onclick="openModalTambahAllocation()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-blue-400/20">+ NOTA</button>
         <button type="button" onclick="openImportAllocation()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-emerald-400/20">IMPORT</button>
+        <button type="button" onclick="SicronAllocation()" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white rounded flex items-center justify-center gap-1 text-[9px] font-black transition-all uppercase border border-amber-400/20">SICRON</button>
       </div>
     </div>
   </div>
@@ -1325,6 +1329,7 @@
             <th class="p-3">Keterangan</th>
             <th class="p-3 text-right w-32">Nilai</th>
             <th class="p-3 text-center w-24">Aksi</th>
+            <th class="p-3 text-center w-28 text-emerald-300">Cek</th>
           </tr>
         </thead>
         <tbody id="allocTableBody" class="divide-y divide-white/[0.02]"></tbody>
@@ -1588,23 +1593,24 @@
         </div>
 
         <div class="relative border border-white/5 rounded-lg bg-black/20 overflow-x-auto max-h-[320px] custom-scrollbar">
-          <table class="w-full text-[10px] text-left border-collapse min-w-[550px]">
-            <thead class="bg-white/5 text-white/40 uppercase sticky top-0 z-20 backdrop-blur-md">
-              <tr>
-                <th class="p-2.5 w-8 text-center">
-                  <input type="checkbox" id="chkAllPro" onclick="toggleAllCheckboxes(this)">
-                </th>
-                <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(1)">No Invoice</th>
-                <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(2)">Cabang</th>
-                <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(3)">Tgl Inv</th>
-                <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(4)">Jth Tempo</th>
-                <th class="p-2.5 text-right cursor-pointer hover:text-white transition-colors" onclick="sortTable(5)">Hutang</th>
-                <th class="p-2.5 text-right">Bayar</th>
-              </tr>
-            </thead>
-            <tbody id="invTableBodyPro" class="divide-y divide-white/5"></tbody>
-          </table>
-        </div>
+  <table class="w-full text-[10px] text-left border-collapse min-w-[630px]">
+    <thead class="bg-white/5 text-white/40 uppercase sticky top-0 z-20 backdrop-blur-md">
+      <tr>
+        <th class="p-2.5 w-8 text-center">
+          <input type="checkbox" id="chkAllPro" onclick="toggleAllCheckboxes(this)">
+        </th>
+        <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(1)">No Invoice</th>
+        <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(2)">Cabang</th>
+        <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(3)">Tgl Inv</th>
+        <th class="p-2.5 cursor-pointer hover:text-white transition-colors" onclick="sortTable(4)">Jth Tempo</th>
+        <th class="p-2.5 text-right cursor-pointer hover:text-white transition-colors" onclick="sortTable(5)">Hutang</th>
+        <th class="p-2.5 text-right">Bayar</th>
+        <th class="p-2.5 text-center w-28 text-emerald-300">Cek</th>
+      </tr>
+    </thead>
+    <tbody id="invTableBodyPro" class="divide-y divide-white/5"></tbody>
+  </table>
+</div>
       </div>
 
       <div class="lg:col-span-1 flex flex-col gap-4">

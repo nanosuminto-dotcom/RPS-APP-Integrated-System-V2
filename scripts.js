@@ -7570,16 +7570,120 @@ function formatTglIndo(dateStr) {
 var allBeliData = [];
 var filteredBeliData = [];
 var beliCurrentPage = 1;
-var beliPageSize = 15; 
+var beliPageSize = 15;
+var refCabangNotaMap = {}; // { "CK": "CDK", ... }
+
+function normalizeDateOnlyStr(val) {
+  if (!val) return '';
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    const y = val.getUTCFullYear();
+    const m = String(val.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(val.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val).trim();
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+  const dmyMatch = s.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+
+  return s.split('T')[0].split(' ')[0];
+}
+
+function addDaysDateOnly(dateStr, days) {
+  const norm = normalizeDateOnlyStr(dateStr);
+  const m = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + (parseInt(days, 10) || 0));
+  return normalizeDateOnlyStr(dt);
+}
+
+function resolveCabangFromNotaCode(notaCode) {
+  const key = String(notaCode || '').trim().toUpperCase();
+  if (!key) return '';
+  if (refCabangNotaMap[key]) return refCabangNotaMap[key];
+  const fallback = { CK: 'CDK' };
+  return fallback[key] || '';
+}
+
+function cekDataBeliRow(r) {
+  const inv = String(r.noInvoice || '').trim();
+  const kodeSupp = String(r.kodeSupp || '').trim().toUpperCase();
+  const cabang = String(r.cabang || '').trim().toUpperCase();
+  const tempo = parseInt(r.tempo ?? 0, 10) || 0;
+  const tglInvNorm = normalizeDateOnlyStr(r.tglInv);
+  const tglJtNorm = normalizeDateOnlyStr(r.tglJT);
+
+  const dashIdx = inv.indexOf('-');
+
+  // 1. Prefix sebelum "-" (1-4 karakter) === kodesupp
+  const invSupp = (dashIdx >= 0 ? inv.slice(0, dashIdx) : inv.slice(0, 4)).trim().toUpperCase();
+  const suppLenOk = invSupp.length >= 1 && invSupp.length <= 4;
+  const suppOk = Boolean(invSupp && kodeSupp && suppLenOk && invSupp === kodeSupp);
+
+  // 2. 2 karakter setelah "-" pada invbeli (nota) -> ID_Cabang sesuai Ref_Cabang
+  const notaCode = dashIdx >= 0 ? inv.slice(dashIdx + 1, dashIdx + 3).toUpperCase() : '';
+  const expectedCabang = resolveCabangFromNotaCode(notaCode);
+  const cabangOk = Boolean(notaCode && expectedCabang && cabang && cabang === expectedCabang);
+
+  // 3. tgljt === tglinvbeli + tempo
+  const expectedJt = tglInvNorm ? addDaysDateOnly(tglInvNorm, tempo) : '';
+  const jtOk = Boolean(tglJtNorm && expectedJt && tglJtNorm === expectedJt);
+
+  const items = [
+    {
+      label: `Supp (${invSupp || '-'} vs ${kodeSupp || '-'})`,
+      ok: suppOk
+    },
+    {
+      label: `Nota ${notaCode || '-'} -> ${expectedCabang || '?'} (vs ${cabang || '-'})`,
+      ok: cabangOk
+    },
+    {
+      label: `JT ${tglJtNorm || '-'} (exp ${expectedJt || '-'}, +${tempo}h)`,
+      ok: jtOk
+    }
+  ];
+
+  const allOk = suppOk && cabangOk && jtOk;
+  return { allOk, suppOk, cabangOk, jtOk, items };
+}
+
+function renderCekBadgeHtml(r) {
+  const res = cekDataBeliRow(r);
+  const title = res.items.map(i => `${i.ok ? '✓' : '✕'} ${i.label}`).join(' | ');
+
+  const rowsHtml = res.items.map(i => {
+    const icon = i.ok
+      ? `<i class="fa fa-check-circle text-emerald-400"></i>`
+      : `<i class="fa fa-times-circle text-rose-400"></i>`;
+    const txtColor = i.ok ? 'text-emerald-300' : 'text-rose-300';
+    const shortTag = i.label.split(' ')[0];
+    return `<span class="inline-flex items-center gap-0.5 text-[9px] font-bold ${txtColor}" title="${i.label}">${icon}${shortTag}</span>`;
+  }).join('');
+
+  const summary = res.allOk
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-black"><i class="fa fa-check"></i> OK</span>`
+    : `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px] font-black"><i class="fa fa-times"></i> CEK</span>`;
+
+  return `
+    <div class="flex flex-col items-center gap-0.5 leading-none" title="${title}">
+      ${summary}
+      <div class="flex items-center justify-center gap-1.5 flex-wrap">${rowsHtml}</div>
+    </div>
+  `;
+}
 
 // ==========================================
-// 1. FUNGSI LOAD DATA PEMBELIAN DARI SUPABASE (AMBIL TEMPO DARI Ref_Supp)
+// 1. FUNGSI LOAD DATA PEMBELIAN DARI SUPABASE (AMBIL TEMPO & NOTA)
 // ==========================================
 async function loadBeliTab() {
   const tableBody = document.getElementById('beliTableBody');
   if(!tableBody) return;
-  
-  tableBody.innerHTML = '<tr><td colspan="7" class="p-5 text-center opacity-50"><i class="fa fa-spinner fa-spin"></i> Menarik data Purchase & Ref_Supp dari Supabase...</td></tr>';
+
+  tableBody.innerHTML = '<tr><td colspan="8" class="p-5 text-center opacity-50"><i class="fa fa-spinner fa-spin"></i> Menarik data Purchase, Ref_Supp & Ref_Cabang dari Supabase...</td></tr>';
 
   try {
     // 1. Ambil data Supplier terlebih dahulu untuk referensi tempo
@@ -7587,14 +7691,29 @@ async function loadBeliTab() {
       headers: { "apikey": DB_KEY, "Authorization": `Bearer ${DB_KEY}` }
     });
     const suppData = suppRes.ok ? await suppRes.json() : [];
-    
-    // Buat mapping tempo berdasarkan kodesupp
+
     const tempoMap = {};
     if (Array.isArray(suppData)) {
       suppData.forEach(s => {
-        const kode = (s.kodesupp || "").trim();
+        const kode = (s.kodesupp || "").trim().toUpperCase();
         const tmp = parseInt(s.tempo || 0, 10);
         if (kode) tempoMap[kode] = isNaN(tmp) ? 0 : tmp;
+      });
+    }
+
+    // 1b. Ambil referensi nota -> ID_Cabang dari Ref_Cabang
+    const cabRes = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*`, {
+      headers: { "apikey": DB_KEY, "Authorization": `Bearer ${DB_KEY}` }
+    });
+    const cabData = cabRes.ok ? await cabRes.json() : [];
+    refCabangNotaMap = {};
+    if (Array.isArray(cabData)) {
+      cabData.forEach(c => {
+        const idCab = String(c.ID_Cabang || c.id_cabang || c.cabang || '').trim().toUpperCase();
+        const notaVal = String(c.nota || c.Nota || '').trim().toUpperCase();
+        if (notaVal && idCab) {
+          refCabangNotaMap[notaVal] = idCab;
+        }
       });
     }
 
@@ -7608,10 +7727,10 @@ async function loadBeliTab() {
       while (hasMore) {
         const sep = baseUrl.includes('?') ? '&' : '?';
         const url = `${baseUrl}${sep}limit=${limit}&offset=${offset}`;
-        
+
         const res = await fetch(url, {
-          headers: { 
-            "apikey": DB_KEY, 
+          headers: {
+            "apikey": DB_KEY,
             "Authorization": `Bearer ${DB_KEY}`,
             "Prefer": "count=exact"
           }
@@ -7637,14 +7756,17 @@ async function loadBeliTab() {
     // 3. Mapping data & gabungkan nilai tempo dari Ref_Supp berdasarkan kodesupp
     allBeliData = (Array.isArray(beliRows) ? beliRows : []).map(row => {
       const kSupp = (row.kodesupp || row.kode_supp || "").trim();
-      const resolvedTempo = tempoMap[kSupp] !== undefined ? tempoMap[kSupp] : parseInt(row.tempo || 0, 10);
+      const kSuppUpper = kSupp.toUpperCase();
+      const resolvedTempo = tempoMap[kSuppUpper] !== undefined ? tempoMap[kSuppUpper] : parseInt(row.tempo || 0, 10);
+      const cabangUpper = (row.ID_Cabang || row.id_cabang || row.cabang || '').trim().toUpperCase();
 
       return {
         tglInv: row.tglinvbeli || row.tglinv || row.tgl_inv || row.tanggal || row.tgl || '',
         noInvoice: row.invbeli || row.no_invoice || row.inv || '',
         kodeSupp: kSupp,
         namaSupp: row.namasupp || row.nama_supp || '',
-        cabang: (row.ID_Cabang || row.id_cabang || row.cabang || '').trim().toUpperCase(),
+        cabang: cabangUpper,
+        nota: row.nota || '',
         tempo: isNaN(resolvedTempo) ? 0 : resolvedTempo,
         tglJT: row.tgljt || row.tgl_jt || '',
         nilai: parseFloat(row.nombeli || row.nom_beli || row.nilai || row.nominal || 0),
@@ -7654,14 +7776,14 @@ async function loadBeliTab() {
     }).sort((a, b) => {
       const dateA = a.tglInv ? new Date(a.tglInv) : new Date(0);
       const dateB = b.tglInv ? new Date(b.tglInv) : new Date(0);
-      return dateB - dateA; // Urutkan dari tanggal terbaru
+      return dateB - dateA;
     });
 
-    applyBeliFilter(); 
+    applyBeliFilter();
 
   } catch (err) {
     console.error("Gagal memuat data Beli:", err);
-    tableBody.innerHTML = `<tr><td colspan="7" class="p-5 text-center text-red-500 font-bold">Error: ${err.message}</td></tr>`;
+    tableBody.innerHTML = `<tr><td colspan="8" class="p-5 text-center text-red-500 font-bold">Error: ${err.message}</td></tr>`;
   }
 }
 
@@ -7689,10 +7811,10 @@ function displayBeliPage() {
 
   let h = "";
   if (total === 0) {
-    h = '<tr><td colspan="7" class="p-10 text-center text-gray-500 italic">Tidak ada data purchase yang ditemukan...</td></tr>';
+    h = '<tr><td colspan="8" class="p-10 text-center text-gray-500 italic">Tidak ada data purchase yang ditemukan...</td></tr>';
   } else {
     dataToDisplay.forEach(r => {
-      let stStyle = "bg-white/5 text-gray-400 border-white/10"; 
+      let stStyle = "bg-white/5 text-gray-400 border-white/10";
       const statusRaw = r.status;
 
       if(statusRaw === "LUNAS") {
@@ -7711,30 +7833,35 @@ function displayBeliPage() {
                        <i class="fa fa-paper-plane text-[8px]"></i> Terkirim: ${r.tglKirim || r.tglInv}
                     </div>`;
       } else if(statusRaw === "TERIMA") {
-         infoKirim = `<div class="text-[9px] text-orange-500 mt-1 font-bold italic leading-tight">Diterima</div>`;
+        infoKirim = `<div class="text-[9px] text-orange-500 mt-1 font-bold italic leading-tight">Diterima</div>`;
       }
+
+      const cekHtml = renderCekBadgeHtml(r);
 
       h += `
       <tr class="hover:bg-white/[0.03] transition-all border-b border-white/[0.02] text-[12px] h-10">
-        <td class="px-3 py-2 text-white font-bold font-mono w-[12%]">${formatTglIndo(r.tglInv)}</td>
-        <td class="px-3 py-2 text-cyan-400 font-bold w-[13%] cursor-pointer hover:text-red-400 hover:underline transition-all" 
+        <td class="px-3 py-2 text-white font-bold font-mono w-[11%]">${formatTglIndo(r.tglInv)}</td>
+        <td class="px-3 py-2 text-cyan-400 font-bold w-[13%] cursor-pointer hover:text-red-400 hover:underline transition-all"
             onclick="hapusBeli('${r.noInvoice}')" title="Klik untuk menghapus invoice ini">
           ${r.noInvoice}
         </td>
-        <td class="px-3 py-2 w-[25%]">
+        <td class="px-3 py-2 w-[22%]">
           <div class="text-white font-bold truncate max-w-[180px]">${r.namaSupp}</div>
           <div class="text-[9px] text-orange-500 font-bold uppercase tracking-tighter">
             ${r.kodeSupp} | ${r.tempo || 0} Hari
           </div>
         </td>
-        <td class="px-3 py-2 text-gray-300 font-medium w-[12%]">${r.cabang}</td>
-        <td class="px-3 py-2 text-orange-300 font-mono w-[12%]">${formatTglIndo(r.tglJT)}</td>
+        <td class="px-3 py-2 text-gray-300 font-medium w-[10%]">${r.cabang}</td>
+        <td class="px-3 py-2 text-orange-300 font-mono w-[11%]">${formatTglIndo(r.tglJT)}</td>
         <td class="px-3 py-2 text-right font-black text-white w-[12%]">Rp ${typeof fmt === 'function' ? fmt(r.nilai) : r.nilai.toLocaleString('id-ID')}</td>
-        <td class="px-3 py-2 text-center w-[10%]">
+        <td class="px-3 py-2 text-center w-[9%]">
           <div class="inline-block px-2 py-0.5 rounded border text-[8px] font-black uppercase leading-none tracking-widest ${stStyle}">
             ${statusRaw}
           </div>
           ${infoKirim}
+        </td>
+        <td class="px-2 py-2 text-center w-[12%]">
+          ${cekHtml}
         </td>
       </tr>`;
     });
@@ -7742,17 +7869,17 @@ function displayBeliPage() {
   tableBody.innerHTML = h;
 }
 
-function nextBeliPage() { 
-  if ((beliCurrentPage * beliPageSize) < filteredBeliData.length) { 
-    beliCurrentPage++; 
-    displayBeliPage(); 
-  } 
+function nextBeliPage() {
+  if ((beliCurrentPage * beliPageSize) < filteredBeliData.length) {
+    beliCurrentPage++;
+    displayBeliPage();
+  }
 }
-function prevBeliPage() { 
-  if (beliCurrentPage > 1) { 
-    beliCurrentPage--; 
-    displayBeliPage(); 
-  } 
+function prevBeliPage() {
+  if (beliCurrentPage > 1) {
+    beliCurrentPage--;
+    displayBeliPage();
+  }
 }
 
 // ==========================================
@@ -7773,7 +7900,7 @@ function applyBeliFilter() {
       }
 
       const matchCabang = (r.cabang || "").toLowerCase().includes(cabang);
-      const matchCari = (r.namaSupp || "").toLowerCase().includes(cari) || 
+      const matchCari = (r.namaSupp || "").toLowerCase().includes(cari) ||
                         (r.noInvoice || "").toLowerCase().includes(cari) ||
                         (r.kodeSupp || "").toLowerCase().includes(cari);
 
@@ -7786,9 +7913,9 @@ function applyBeliFilter() {
     filteredBeliData = hasilFilter;
     beliCurrentPage = 1;
     displayBeliPage();
-    
-  } catch (e) { 
-    console.error("Filter Error: ", e); 
+
+  } catch (e) {
+    console.error("Filter Error: ", e);
   }
 }
 
@@ -7804,9 +7931,12 @@ function clearBeliFilter() {
 // HAPUS SELURUH BARIS BERDASARKAN NO INVOICE
 // ==========================================
 function hapusBeli(noInv) {
+  const targetInv = String(noInv || '').trim();
+  if (!targetInv) return;
+
   Swal.fire({
     title: 'Hapus Invoice?',
-    text: `Semua baris untuk Invoice ${noInv} akan dihapus permanen dari database!`,
+    text: `Semua baris untuk Invoice ${targetInv} akan dihapus permanen dari database!`,
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#ef4444',
@@ -7816,59 +7946,89 @@ function hapusBeli(noInv) {
     color: '#fff',
     customClass: { container: 'z-[99999]' }
   }).then(async (result) => {
-    if (result.isConfirmed) {
-      Swal.fire({ 
-        title: 'Menghapus...', 
-        allowOutsideClick: false, 
-        didOpen: () => { Swal.showLoading(); },
-        background: '#1a1f26',
-        color: '#fff',
-        customClass: { container: 'z-[99999]' }
-      });
+    if (!result.isConfirmed) return;
 
-      try {
-        const response = await fetch(`${DB_URL}/rest/v1/Data_Beli?invbeli=eq.${encodeURIComponent(noInv)}`, {
-          method: 'DELETE',
-          headers: {
-            "apikey": DB_KEY,
-            "Authorization": `Bearer ${DB_KEY}`,
-            "Content-Type": "application/json",
-            "Prefer": "return=representation"
-          }
-        });
+    Swal.fire({
+      title: 'Menghapus...',
+      allowOutsideClick: false,
+      didOpen: () => { Swal.showLoading(); },
+      background: '#1a1f26',
+      color: '#fff',
+      customClass: { container: 'z-[99999]' }
+    });
 
-        // Cek jika response tidak OK (gagal dari sisi server)
+    try {
+      const headers = {
+        "apikey": DB_KEY,
+        "Authorization": `Bearer ${DB_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      };
+
+      // Coba hapus exact match dulu; jika 0 baris, fallback ilike (abaikan spasi/kapitalisasi)
+      let response = await fetch(
+        `${DB_URL}/rest/v1/Data_Beli?invbeli=eq.${encodeURIComponent(targetInv)}`,
+        { method: 'DELETE', headers }
+      );
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new Error(errBody || "Gagal menghapus data dari server.");
+      }
+
+      let deletedRows = await response.json();
+
+      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+        response = await fetch(
+          `${DB_URL}/rest/v1/Data_Beli?invbeli=ilike.${encodeURIComponent(targetInv)}`,
+          { method: 'DELETE', headers }
+        );
         if (!response.ok) {
           const errBody = await response.text();
           throw new Error(errBody || "Gagal menghapus data dari server.");
         }
-
-        // Hapus dari array lokal
-        allBeliData = allBeliData.filter(item => item.noInvoice !== noInv && item.invbeli !== noInv);
-        applyBeliFilter();
-
-        Swal.fire({
-          icon: 'success',
-          title: 'Terhapus!',
-          text: 'Semua baris invoice berhasil dihapus.',
-          background: '#1a1f26',
-          color: '#fff',
-          timer: 1500,
-          showConfirmButton: false,
-          customClass: { container: 'z-[99999]' }
-        });
-
-      } catch (err) {
-        console.error("Delete Error:", err);
-        Swal.fire({
-          icon: 'error',
-          title: 'Gagal Menghapus',
-          text: err.message,
-          background: '#1a1f26',
-          color: '#fff',
-          customClass: { container: 'z-[99999]' }
-        });
+        deletedRows = await response.json();
       }
+
+      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+        throw new Error(
+          `0 baris terhapus untuk invbeli "${targetInv}". Cek policy RLS DELETE di Data_Beli atau pastikan nilai invbeli sesuai.`
+        );
+      }
+
+      const targetLower = targetInv.toLowerCase();
+      allBeliData = allBeliData.filter(item => {
+        const invA = String(item.noInvoice || '').trim().toLowerCase();
+        const invB = String(item.invbeli || '').trim().toLowerCase();
+        return invA !== targetLower && invB !== targetLower;
+      });
+
+      applyBeliFilter();
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Terhapus!',
+        text: `${deletedRows.length} baris invoice berhasil dihapus.`,
+        background: '#1a1f26',
+        color: '#fff',
+        timer: 1500,
+        showConfirmButton: false,
+        customClass: { container: 'z-[99999]' }
+      });
+
+      if (typeof loadBeliTab === 'function') {
+        loadBeliTab();
+      }
+    } catch (err) {
+      console.error("Delete Error:", err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Gagal Menghapus',
+        text: err.message,
+        background: '#1a1f26',
+        color: '#fff',
+        customClass: { container: 'z-[99999]' }
+      });
     }
   });
 }
@@ -7876,18 +8036,18 @@ function hapusBeli(noInv) {
 // ==========================================
 // IMPORT EXCEL / CSV KE DATABASE SUPABASE (AMAN & HANDAL)
 // ==========================================
-function openImportBeli() { 
+function openImportBeli() {
   const modal = document.getElementById('modalImportBeli');
   if (modal) {
-    modal.classList.remove('hidden'); 
+    modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
 }
 
-function closeImportBeli() { 
+function closeImportBeli() {
   const modal = document.getElementById('modalImportBeli');
   if (modal) {
-    modal.classList.add('hidden'); 
+    modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
 }
@@ -7925,7 +8085,7 @@ function parseExcelDateCustom(val) {
 
   const monthMap = {
     'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3, 'Mei': 4, 'May': 4,
-    'Jun': 5, 'Jul': 6, 'Agu': 7, 'Aug': 7, 'Sep': 8, 'Okt': 9, 
+    'Jun': 5, 'Jul': 6, 'Agu': 7, 'Aug': 7, 'Sep': 8, 'Okt': 9,
     'Oct': 9, 'Nov': 10, 'Des': 11, 'Dec': 11
   };
 
@@ -7936,7 +8096,7 @@ function parseExcelDateCustom(val) {
     const p = s.split('-');
     if (p.length === 3) {
       const day = parseInt(p[0], 10);
-      const mStr = p[1]; 
+      const mStr = p[1];
       let year = parseInt(p[2], 10);
       const mIdx = monthMap[mStr];
       if (mIdx !== undefined) {
@@ -7989,7 +8149,6 @@ async function prosesImportBeli() {
         throw new Error("File kosong atau tidak ada data ditemukan.");
       }
 
-      // 1. Ambil referensi namalog dari tabel 'supp' berdasarkan kodesupp
       const suppRes = await fetch(`${DB_URL}/rest/v1/supp?select=kodesupp,namalog`, {
         headers: {
           "apikey": DB_KEY,
@@ -8005,7 +8164,28 @@ async function prosesImportBeli() {
         }
       });
 
-      // 2. Ambil SELURUH data eksisting dari Data_Beli menggunakan pagination
+      const refSuppRes = await fetch(`${DB_URL}/rest/v1/Ref_Supp?select=kodesupp,tempo`, {
+        headers: { "apikey": DB_KEY, "Authorization": `Bearer ${DB_KEY}` }
+      });
+      const refSuppData = refSuppRes.ok ? await refSuppRes.json() : [];
+      const refTempoMap = {};
+      refSuppData.forEach(s => {
+        if (s.kodesupp) {
+          refTempoMap[String(s.kodesupp).trim().toUpperCase()] = parseInt(s.tempo || 0, 10) || 0;
+        }
+      });
+
+      const refCabRes = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*`, {
+        headers: { "apikey": DB_KEY, "Authorization": `Bearer ${DB_KEY}` }
+      });
+      const refCabData = refCabRes.ok ? await refCabRes.json() : [];
+      const cabNotaMap = {};
+      refCabData.forEach(c => {
+        const idCab = String(c.ID_Cabang || c.id_cabang || c.cabang || '').trim().toUpperCase();
+        const notaVal = String(c.nota || c.Nota || '').trim();
+        if (idCab) cabNotaMap[idCab] = notaVal;
+      });
+
       const fetchAllExistingRows = async (baseUrl) => {
         let allRows = [];
         let limit = 1000;
@@ -8039,12 +8219,11 @@ async function prosesImportBeli() {
         }
       });
 
-      const insertPayloads = []; 
-      const updatePayloads = []; 
+      const insertPayloads = [];
+      const updatePayloads = [];
       let newCount = 0;
       let updateCount = 0;
 
-      // 3. Mapping baris dari Excel secara presisi
       for (let row of rows) {
         const normalizedRow = {};
         Object.keys(row).forEach(k => {
@@ -8062,20 +8241,18 @@ async function prosesImportBeli() {
         };
 
         const invbeli = String(getVal(['invbeli', 'noinv', 'no_invoice', 'invoice'])).trim();
-        if (!invbeli) continue; 
+        if (!invbeli) continue;
 
         const kodesupp = String(getVal(['kodesupp', 'kode_supp', 'kode'])).trim();
         const namasupp = String(getVal(['namasupp', 'nama_supp', 'nama'])).trim();
-        const ID_Cabang = String(getVal(['id_cabang', 'id_cabang', 'cabang'])).trim().toUpperCase();
-        
+        const ID_Cabang = String(getVal(['id_cabang', 'cabang'])).trim().toUpperCase();
+
         const tglInvRaw = getVal(['tglinvbeli', 'tglinv', 'tgl_inv', 'tanggal', 'tgl']);
         const formattedDate = parseExcelDateCustom(tglInvRaw);
 
-        // Menangkap dan memformat Tanggal Jatuh Tempo (tgljt) dari Excel
         const tglJTRaw = getVal(['tgljt', 'tgl_jt', 'jatuh_tempo']);
         const formattedJT = parseExcelDateCustom(tglJTRaw);
 
-        // Membersihkan format angka
         let nomBeliVal = getVal(['nombeli', 'nom_beli', 'nilai', 'nominal']) || 0;
         if (typeof nomBeliVal === 'string') {
           nomBeliVal = parseFloat(nomBeliVal.replace(/\./g, '').replace(',', '.')) || 0;
@@ -8085,36 +8262,35 @@ async function prosesImportBeli() {
 
         const kodeKey = kodesupp.toUpperCase();
         const matchedNamaLog = suppLogMap[kodeKey] || '';
+        const resolvedTempo = refTempoMap[kodeKey] ?? null;
+        const resolvedNota = cabNotaMap[ID_Cabang] || null;
 
         const invKey = invbeli.toUpperCase();
         const isExist = existingStatusMap.hasOwnProperty(invKey);
 
+        const basePayload = {
+          invbeli: invbeli,
+          ID_Cabang: ID_Cabang,
+          kodesupp: kodesupp,
+          namasupp: namasupp,
+          nombeli: nomBeliVal,
+          tglinvbeli: formattedDate || null,
+          tgljt: formattedJT || null,
+          tempo: resolvedTempo,
+          nota: resolvedNota,
+          namalog: matchedNamaLog
+        };
+
         if (isExist) {
-          // JIKA SUDAH ADA: Update kolom utama termasuk tgljt, status tetap aman/di-skip
           updateCount++;
           updatePayloads.push({
-            invbeli: invbeli,
-            ID_Cabang: ID_Cabang,
-            kodesupp: kodesupp,
-            namasupp: namasupp,
-            nombeli: nomBeliVal,
-            tglinvbeli: formattedDate || null,
-            tgljt: formattedJT || null, // Jatuh tempo ikut diperbarui
-            namalog: matchedNamaLog,
+            ...basePayload,
             statusbeli: existingStatusMap[invKey]
           });
         } else {
-          // JIKA BELUM ADA: Masukkan data baru lengkap dengan tgljt dan status 'SIMPAN'
           newCount++;
           insertPayloads.push({
-            invbeli: invbeli,
-            ID_Cabang: ID_Cabang,
-            kodesupp: kodesupp,
-            namasupp: namasupp,
-            nombeli: nomBeliVal,
-            tglinvbeli: formattedDate || null,
-            tgljt: formattedJT || null, // Jatuh tempo data baru tersimpan
-            namalog: matchedNamaLog,
+            ...basePayload,
             statusbeli: 'SIMPAN'
           });
         }
@@ -8124,7 +8300,6 @@ async function prosesImportBeli() {
         throw new Error("Tidak ada data valid yang dapat diproses dari file Excel.");
       }
 
-      // 4. Eksekusi Kirim ke Supabase
       if (insertPayloads.length > 0) {
         const insertRes = await fetch(`${DB_URL}/rest/v1/Data_Beli`, {
           method: 'POST',
@@ -8157,7 +8332,9 @@ async function prosesImportBeli() {
             namasupp: item.namasupp,
             nombeli: item.nombeli,
             tglinvbeli: item.tglinvbeli,
-            tgljt: item.tgljt, // Disertakan dalam proses update
+            tgljt: item.tgljt,
+            tempo: item.tempo,
+            nota: item.nota,
             namalog: item.namalog,
             statusbeli: item.statusbeli
           })
@@ -8211,12 +8388,13 @@ async function prosesImportBeli() {
 
   reader.readAsArrayBuffer(file);
 }
+
 // ==========================================
 // 6. HELPER FORMAT TANGGAL & RIBUAN
 // ==========================================
 function formatTglIndo(tglStr) {
   if (!tglStr || tglStr === "-") return "-";
-  
+
   try {
     let cleanStr = String(tglStr).split('T')[0].split(' ')[0];
     let p = cleanStr.split(/[-/]/);
@@ -8250,22 +8428,152 @@ function formatTglIndo(tglStr) {
 function formatRibuanInput(input) {
   let cursorPosition = input.selectionStart;
   let rawValue = input.value.replace(/[^0-9]/g, "");
-  
+
   if (rawValue === "") {
     input.value = "";
     return;
   }
-  
+
   let formattedValue = Number(rawValue).toLocaleString('id-ID');
   let lengthDiff = formattedValue.length - input.value.length;
-  
+
   input.value = formattedValue;
-  
+
   try {
     input.setSelectionRange(cursorPosition + lengthDiff, cursorPosition + lengthDiff);
   } catch (e) {}
 }
+async function SicronBeli() {
+  const confirm = await Swal.fire({
+    title: 'Sinkron Tempo & Nota?',
+    text: 'Hanya baris Data_Beli yang tempo atau nota-nya masih kosong yang akan diisi.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Sinkronkan',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#d97706',
+    background: '#1a1f26',
+    color: '#fff',
+    customClass: { container: 'z-[99999]' }
+  });
 
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({
+    title: 'Menyinkronkan...',
+    text: 'Mengambil referensi Ref_Supp & Ref_Cabang...',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading(),
+    background: '#1a1f26',
+    color: '#fff',
+    customClass: { container: 'z-[99999]' }
+  });
+
+  try {
+    const headers = {
+      "apikey": DB_KEY,
+      "Authorization": `Bearer ${DB_KEY}`,
+      "Content-Type": "application/json"
+    };
+
+    // 1. Referensi tempo dari Ref_Supp
+    const suppRes = await fetch(`${DB_URL}/rest/v1/Ref_Supp?select=kodesupp,tempo`, { headers });
+    const suppRows = suppRes.ok ? await suppRes.json() : [];
+    const tempoMap = {};
+    suppRows.forEach(s => {
+      const k = String(s.kodesupp || '').trim().toUpperCase();
+      const t = parseInt(s.tempo, 10);
+      if (k && !Number.isNaN(t)) tempoMap[k] = t;
+    });
+
+    // 2. Referensi nota dari Ref_Cabang
+    const cabRes = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*`, { headers });
+    const cabRows = cabRes.ok ? await cabRes.json() : [];
+    const notaMap = {};
+    cabRows.forEach(c => {
+      const cabKey = String(c.ID_Cabang || c.id_cabang || c.cabang || '').trim().toUpperCase();
+      const notaVal = String(c.nota || c.Nota || '').trim();
+      if (cabKey && notaVal) notaMap[cabKey] = notaVal;
+    });
+
+    // 3. Ambil seluruh baris Data_Beli (pagination 1000)
+    let beliRows = [];
+    let offset = 0;
+    const limit = 1000;
+    while (true) {
+      const res = await fetch(
+        `${DB_URL}/rest/v1/Data_Beli?select=invbeli,kodesupp,"ID_Cabang",tempo,nota&limit=${limit}&offset=${offset}`,
+        { headers }
+      );
+      if (!res.ok) throw new Error(await res.text());
+      const chunk = await res.json();
+      if (!Array.isArray(chunk) || chunk.length === 0) break;
+      beliRows = beliRows.concat(chunk);
+      if (chunk.length < limit) break;
+      offset += limit;
+    }
+
+    // 4. Filter hanya baris yang tempo atau nota-nya kosong dan punya padanan referensi
+    const targets = [];
+    for (const row of beliRows) {
+      const inv = String(row.invbeli || '').trim();
+      if (!inv) continue;
+
+      const kSupp = String(row.kodesupp || '').trim().toUpperCase();
+      const cabKey = String(row.ID_Cabang || row.id_cabang || '').trim().toUpperCase();
+
+      const tempoEmpty = row.tempo === null || row.tempo === undefined || String(row.tempo).trim() === '';
+      const notaEmpty = row.nota === null || row.nota === undefined || String(row.nota).trim() === '';
+
+      const patchBody = {};
+      if (tempoEmpty && tempoMap[kSupp] !== undefined) {
+        patchBody.tempo = tempoMap[kSupp];
+      }
+      if (notaEmpty && notaMap[cabKey]) {
+        patchBody.nota = notaMap[cabKey];
+      }
+
+      if (Object.keys(patchBody).length > 0) {
+        targets.push({ invbeli: inv, patchBody });
+      }
+    }
+
+    // 5. Patch ke Supabase
+    let updatedCount = 0;
+    for (const item of targets) {
+      const res = await fetch(
+        `${DB_URL}/rest/v1/Data_Beli?invbeli=eq.${encodeURIComponent(item.invbeli)}`,
+        {
+          method: 'PATCH',
+          headers: { ...headers, "Prefer": "return=minimal" },
+          body: JSON.stringify(item.patchBody)
+        }
+      );
+      if (res.ok) updatedCount++;
+    }
+
+    await Swal.fire({
+      icon: 'success',
+      title: 'SicronBeli Selesai',
+      text: `${updatedCount} dari ${targets.length} baris kosong berhasil diperbarui.`,
+      background: '#1a1f26',
+      color: '#fff',
+      customClass: { container: 'z-[99999]' }
+    });
+
+    if (typeof loadBeliTab === 'function') loadBeliTab();
+  } catch (err) {
+    console.error('SicronBeli Error:', err);
+    Swal.fire({
+      icon: 'error',
+      title: 'Gagal Sinkron',
+      text: err.message || 'Terjadi kesalahan saat sinkronisasi.',
+      background: '#1a1f26',
+      color: '#fff',
+      customClass: { container: 'z-[99999]' }
+    });
+  }
+}
 // ==========================================
 // 7. MODAL TAMBAH INVOICE & SIMPAN
 // ==========================================
@@ -8276,7 +8584,6 @@ async function openModalTambahInvoice() {
     modal.classList.add('flex');
   }
 
-  // 1. Ambil data Cabang dari Ref_Cabang
   try {
     const cabRes = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*`, {
       headers: {
@@ -8285,7 +8592,7 @@ async function openModalTambahInvoice() {
         "Content-Type": "application/json"
       }
     });
-    
+
     const selCab = document.getElementById('f_inv_cabang');
     if (selCab) {
       selCab.innerHTML = '<option value="">Pilih...</option>';
@@ -8306,7 +8613,6 @@ async function openModalTambahInvoice() {
     console.error("Gagal memuat cabang:", err);
   }
 
-  // 2. Ambil data Supplier dari Ref_Supp
   try {
     const suppRes = await fetch(`${DB_URL}/rest/v1/Ref_Supp?select=kodesupp,namsupp,tempo`, {
       headers: {
@@ -8319,7 +8625,7 @@ async function openModalTambahInvoice() {
     const selSupp = document.getElementById('f_inv_kode_supp');
     if (selSupp) {
       selSupp.innerHTML = '<option value="">Pilih...</option>';
-      
+
       if (suppRes.ok) {
         const suppliers = await suppRes.json();
         if (suppliers && suppliers.length > 0) {
@@ -8327,7 +8633,7 @@ async function openModalTambahInvoice() {
             const kodeVal = s.kodesupp || "";
             const namaVal = s.namsupp || "";
             const tempoVal = s.tempo !== undefined ? s.tempo : 0;
-            
+
             if (kodeVal) {
               let opt = document.createElement('option');
               opt.value = kodeVal;
@@ -8351,7 +8657,7 @@ function closeModalTambahInvoice() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
-  
+
   const fields = ['f_inv_no', 'f_inv_kode_supp', 'f_inv_nama_supp', 'f_inv_cabang', 'f_inv_nilai', 'f_inv_tgl', 'f_inv_tempo', 'f_inv_tempo_hari'];
   fields.forEach(id => {
     const el = document.getElementById(id);
@@ -8363,7 +8669,7 @@ function autoFillSupplier() {
   const sel = document.getElementById('f_inv_kode_supp');
   if (!sel || sel.selectedIndex < 0) return;
   const opt = sel.options[sel.selectedIndex];
-  
+
   const namaSuppEl = document.getElementById('f_inv_nama_supp');
   const tempoHariEl = document.getElementById('f_inv_tempo_hari');
 
@@ -8388,7 +8694,7 @@ function hitungTempo() {
 
   const tglInv = tglInvEl.value;
   const hari = parseInt(hariEl.value || 0, 10);
-  
+
   if (tglInv && !isNaN(hari)) {
     let d = new Date(tglInv);
     if (!isNaN(d.getTime())) {
@@ -8406,7 +8712,7 @@ async function simpanInvoice() {
   const valNilai = document.getElementById('f_inv_nilai')?.value;
   const valTgl = document.getElementById('f_inv_tgl')?.value;
   const valTempoJt = document.getElementById('f_inv_tempo')?.value;
-  
+
   if (!valNoInv || !valKode || !valTgl || !valNilai) {
     Swal.fire({
       icon: 'warning',
@@ -8421,7 +8727,7 @@ async function simpanInvoice() {
   }
 
   const nilaiNumber = Number(String(valNilai).replace(/[^0-9]/g, "")) || 0;
-  
+
   Swal.fire({
     title: 'Menyimpan...',
     allowOutsideClick: false,
@@ -8433,7 +8739,7 @@ async function simpanInvoice() {
 
   const payload = {
     invbeli: valNoInv,
-    ID_Cabang: valCabang,
+    ID_Cabang: valCabang || null,
     kodesupp: valKode,
     namasupp: valNama,
     nombeli: nilaiNumber,
@@ -8467,11 +8773,16 @@ async function simpanInvoice() {
         showConfirmButton: false,
         customClass: { container: 'z-[99999]' }
       });
-      
+
       closeModalTambahInvoice();
       loadBeliTab();
     } else {
-      throw new Error(responseText);
+      let detailMsg = responseText;
+      try {
+        const parsed = JSON.parse(responseText);
+        detailMsg = parsed.message || parsed.details || parsed.hint || responseText;
+      } catch (_) {}
+      throw new Error(detailMsg || `HTTP ${response.status}`);
     }
   } catch (err) {
     Swal.fire({
@@ -8484,12 +8795,12 @@ async function simpanInvoice() {
     });
   }
 }
+
 // ==========================================
 // 1. HELPER & DROPDOWN CABANG DINAMIS (URUT BERDASARKAN NO REF_CABANG)
 // ==========================================
 async function loadPurBranchDropdown() {
   try {
-    // Ambil data cabang diurutkan berdasarkan kolom No secara ascending (?order=No.asc)
     const response = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*&order=No.asc`, {
       headers: {
         "apikey": DB_KEY,
@@ -8515,7 +8826,6 @@ async function loadPurBranchDropdown() {
       }
     });
 
-    // Mengisi dropdown sesuai urutan kolom No dari Supabase
     validBranches.forEach(branch => {
       const opt = document.createElement('option');
       opt.value = branch;
@@ -8541,7 +8851,7 @@ function clearPurchaseAnalysis() {
   document.getElementById('purCompEnd').value = '';
   const branchSelect = document.getElementById('purBranchSelect');
   if (branchSelect) branchSelect.value = 'ALL';
-  
+
   document.getElementById('purResult').innerHTML = '';
   document.getElementById('purFooter').innerHTML = '';
 }
@@ -8550,10 +8860,10 @@ function clearPurchaseAnalysis() {
 // 2. PROSES UTAMA PERHITUNGAN PURCHASE ANALYSIS (URUTAN SESUAI KOLOM NO REF_CABANG)
 // ==========================================
 async function runPurchaseAnalysis() {
-  const baseStart = document.getElementById('purBaseStart').value; // Format: "YYYY-MM-DD"
-  const baseEnd = document.getElementById('purBaseEnd').value;     // Format: "YYYY-MM-DD"
-  const compStart = document.getElementById('purCompStart').value; // Format: "YYYY-MM-DD"
-  const compEnd = document.getElementById('purCompEnd').value;     // Format: "YYYY-MM-DD"
+  const baseStart = document.getElementById('purBaseStart').value;
+  const baseEnd = document.getElementById('purBaseEnd').value;
+  const compStart = document.getElementById('purCompStart').value;
+  const compEnd = document.getElementById('purCompEnd').value;
   const selectedBranch = getSelectedPurBranch();
 
   if (!baseStart || !baseEnd) {
@@ -8579,7 +8889,6 @@ async function runPurchaseAnalysis() {
   });
 
   try {
-    // 1. Ambil daftar cabang valid dari tabel Ref_Cabang dengan urutan No.asc
     const cabangRes = await fetch(`${DB_URL}/rest/v1/Ref_Cabang?select=*&order=No.asc`, {
       headers: {
         "apikey": DB_KEY,
@@ -8588,7 +8897,7 @@ async function runPurchaseAnalysis() {
       }
     });
     const cabangList = cabangRes.ok ? await cabangRes.json() : [];
-    
+
     let validBranches = [];
     cabangList.forEach(c => {
       const bName = (c.ID_Cabang || c.cabang || c.nama || Object.values(c)[0]).toString().trim().toUpperCase();
@@ -8601,7 +8910,6 @@ async function runPurchaseAnalysis() {
       validBranches = ['KGD', 'CDK', 'PKP', 'CPY', 'OFFICE', 'ONLINE', 'DPK'];
     }
 
-    // 2. Ambil SELURUH data transaksi dari tabel Data_Beli tanpa batas (Looping Pagination 1000 baris per request)
     let rawData = [];
     let step = 1000;
     let from = 0;
@@ -8633,7 +8941,6 @@ async function runPurchaseAnalysis() {
       }
     }
 
-    // 3. Petakan data ke setiap cabang dengan mempertahankan urutan dari Ref_Cabang (No.asc)
     const branchMap = {};
     validBranches.forEach(b => {
       branchMap[b] = { branch: b, valBase: 0, valComp: 0 };
@@ -8641,14 +8948,13 @@ async function runPurchaseAnalysis() {
 
     rawData.forEach(item => {
       const branch = (item.ID_Cabang || 'UNKNOWN').trim().toUpperCase();
-      const tglRaw = item.tglinvbeli; 
+      const tglRaw = item.tglinvbeli;
       const nominal = parseFloat(item.nombeli) || 0;
 
       if (!tglRaw) return;
 
       const tglStr = String(tglRaw).split('T')[0].trim();
 
-      // Jika ada cabang di transaksi yang tidak terdaftar di Ref_Cabang, masukkan di akhir
       if (!branchMap[branch]) {
         branchMap[branch] = { branch: branch, valBase: 0, valComp: 0 };
         if (!validBranches.includes(branch)) {
@@ -8656,21 +8962,17 @@ async function runPurchaseAnalysis() {
         }
       }
 
-      // Cek Range Pembelian Baru (A) menggunakan perbandingan string YYYY-MM-DD
       if (tglStr >= baseStart && tglStr <= baseEnd) {
         branchMap[branch].valBase += nominal;
       }
 
-      // Cek Range Pembanding (B) (jika diisi)
       if (compStart && compEnd && tglStr >= compStart && tglStr <= compEnd) {
         branchMap[branch].valComp += nominal;
       }
     });
 
-    // Susun baris berdasarkan urutan dari validBranches (mengikuti nomor urut Ref_Cabang)
     let rows = validBranches.map(b => branchMap[b]).filter(Boolean);
 
-    // Filter berdasarkan pilihan dropdown cabang tunggal jika tidak "ALL"
     if (selectedBranch !== 'ALL') {
       rows = rows.filter(r => r.branch === selectedBranch);
     }
@@ -8714,7 +9016,7 @@ function renderPurchaseResult(res) {
 
     let gap = r.valBase - r.valComp;
     let growth = r.valComp > 0 ? (gap / r.valComp) * 100 : (r.valBase > 0 ? 100 : 0);
-    
+
     let growthColor = growth >= 0 ? 'text-emerald-400' : 'text-rose-400';
     let growthSign = growth >= 0 ? '+' : '';
 
@@ -8725,7 +9027,7 @@ function renderPurchaseResult(res) {
       <td class="p-3 text-center font-semibold text-cyan-400">Rp ${r.valBase.toLocaleString('id-ID')}</td>
       <td class="p-3 text-center text-gray-300">Rp ${r.valComp.toLocaleString('id-ID')}</td>
       <td class="p-3 text-center">
-        <span class="font-bold text-white">Rp ${gap.toLocaleString('id-ID')}</span> 
+        <span class="font-bold text-white">Rp ${gap.toLocaleString('id-ID')}</span>
         <span class="ml-1 text-[9px] ${growthColor}">(${growthSign}${growth.toFixed(1)}%)</span>
       </td>
     `;
@@ -8743,13 +9045,12 @@ function renderPurchaseResult(res) {
       <td class="p-3 text-center text-cyan-400">Rp ${totalBase.toLocaleString('id-ID')}</td>
       <td class="p-3 text-center text-gray-300">Rp ${totalComp.toLocaleString('id-ID')}</td>
       <td class="p-3 text-center">
-        <span>Rp ${totalGap.toLocaleString('id-ID')}</span> 
+        <span>Rp ${totalGap.toLocaleString('id-ID')}</span>
         <span class="ml-1 text-[9px] ${totGrowthColor}">(${totGrowthSign}${totalGrowth.toFixed(1)}%)</span>
       </td>
     </tr>
   `;
 }
-
 // Inisialisasi otomatis dropdown cabang saat halaman siap
 document.addEventListener("DOMContentLoaded", () => {
   loadPurBranchDropdown();
@@ -12020,9 +12321,36 @@ async function fetchHutangDetailsPro(supId) {
   const tbody = document.getElementById('invTableBodyPro');
   if (!tbody) return;
 
-  tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-white/20 uppercase text-[9px]">Mencari data tagihan dari Supabase...</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-white/20 uppercase text-[9px]">Mencari data tagihan dari Supabase...</td></tr>`;
 
   try {
+    // Pastikan peta nota -> ID_Cabang tersedia untuk cek cabang (fallback CK -> CDK di cekDataBeliRow)
+    if (typeof refCabangNotaMap === 'undefined' || Object.keys(refCabangNotaMap).length === 0) {
+      const { data: cabRows } = await dbClient.from('Ref_Cabang').select('*');
+      if (Array.isArray(cabRows)) {
+        const nextMap = {};
+        cabRows.forEach(c => {
+          const idCab = String(c.ID_Cabang || c.id_cabang || c.cabang || '').trim().toUpperCase();
+          const notaVal = String(c.nota || c.Nota || '').trim().toUpperCase();
+          if (notaVal && idCab) nextMap[notaVal] = idCab;
+        });
+        if (typeof refCabangNotaMap !== 'undefined') {
+          Object.assign(refCabangNotaMap, nextMap);
+        }
+      }
+    }
+
+    // Ambil tempo supplier untuk cek tgljt === tglinvbeli + tempo (tanpa tulis ke Supabase)
+    let suppTempo = 0;
+    const { data: suppRows } = await dbClient
+      .from('Ref_Supp')
+      .select('tempo')
+      .ilike('kodesupp', String(supId || '').trim())
+      .limit(1);
+    if (suppRows && suppRows[0] !== undefined) {
+      suppTempo = parseInt(suppRows[0].tempo ?? 0, 10) || 0;
+    }
+
     let { data: invs, error } = await dbClient
       .from('Data_Beli')
       .select('*')
@@ -12032,7 +12360,7 @@ async function fetchHutangDetailsPro(supId) {
     if (error) throw error;
 
     if (!invs || invs.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-rose-500 uppercase text-[9px]">Tidak ada hutang aktif dengan status Simpan</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-rose-500 uppercase text-[9px]">Tidak ada hutang aktif dengan status Simpan</td></tr>`;
       return;
     }
 
@@ -12042,6 +12370,20 @@ async function fetchHutangDetailsPro(supId) {
       const cabangVal = i.ID_Cabang || '-';
       const tglInvVal = i.tglinvbeli || '-';
       const tglJtVal = i.tgljt || i.tgljthtempo || i.tglinvbeli || '-';
+      const tempoVal = (i.tempo !== null && i.tempo !== undefined && String(i.tempo).trim() !== '')
+        ? (parseInt(i.tempo, 10) || 0)
+        : suppTempo;
+
+      const cekHtml = typeof renderCekBadgeHtml === 'function'
+        ? renderCekBadgeHtml({
+            noInvoice: invNo,
+            kodeSupp: i.kodesupp || supId,
+            cabang: cabangVal,
+            tempo: tempoVal,
+            tglInv: tglInvVal,
+            tglJT: tglJtVal
+          })
+        : '-';
 
       return `
       <tr class="border-b border-white/5">
@@ -12064,12 +12406,13 @@ async function fetchHutangDetailsPro(supId) {
             value="${nom.toLocaleString('id-ID')}"
             oninput="formatRupiahInput(this); calcNettoPro();">
         </td>
+        <td class="p-2 text-center whitespace-nowrap">${cekHtml}</td>
       </tr>`;
     }).join('');
 
   } catch (err) {
     console.error("Gagal mengambil detail tagihan dari Supabase:", err);
-    tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-rose-400 uppercase text-[9px]">Gagal memuat data hutang: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-rose-400 uppercase text-[9px]">Gagal memuat data hutang: ${err.message}</td></tr>`;
   }
 }
 
@@ -16879,6 +17222,8 @@ let allocCurrentPage = 1;
 const ALLOC_PAGE_SIZE = 25;
 
 const ALLOC_TABLE = 'Data_Allocation';
+var allocRefCabangById = {};   // { "CDK": "CK", ... }
+var allocRefNotaToCab = {};   // { "CK": "CDK", ... }
 
 function formatRupiahAlloc(val) {
   const num = Number(val) || 0;
@@ -16904,23 +17249,114 @@ function normalizeDateAlloc(raw) {
   return s.slice(0, 10);
 }
 
+async function loadAllocRefCabangMaps() {
+  try {
+    const { data, error } = await dbClient.from('Ref_Cabang').select('*');
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    allocRefCabangById = {};
+    allocRefNotaToCab = {};
+
+    rows.forEach(c => {
+      const idCab = String(c.ID_Cabang || c.id_cabang || c.cabang || '').trim().toUpperCase();
+      const notaVal = String(c.nota || c.Nota || '').trim().toUpperCase();
+      if (idCab) allocRefCabangById[idCab] = notaVal;
+      if (notaVal && idCab) allocRefNotaToCab[notaVal] = idCab;
+    });
+  } catch (_) {}
+
+  if (!allocRefNotaToCab.CK) allocRefNotaToCab.CK = 'CDK';
+}
+
+function cekDataAllocationRow(row = {}) {
+  const noNota = String(row.no_nota || row.nota_no || row.noNota || row.inv || '').trim().toUpperCase();
+  const keVal = String(row.ke || row.ID_Cabang || row.id_cabang || '').trim().toUpperCase();
+  const notaCol = String(row.nota || '').trim().toUpperCase();
+
+  // Ambil 2 karakter tepat sebelum "-" (mis. "KG-209-26" -> "KG")
+  const dashIdx = noNota.indexOf('-');
+  const notaFromNo = dashIdx >= 2
+    ? noNota.slice(dashIdx - 2, dashIdx).trim()
+    : noNota.slice(0, 2).trim();
+
+  const expectedCabFromNota = allocRefNotaToCab[notaFromNo] || '';
+  const expectedNotaFromKe = allocRefCabangById[keVal] || '';
+
+  const keOk = Boolean(keVal && expectedCabFromNota && keVal === expectedCabFromNota);
+  const notaOk = Boolean(
+    notaFromNo &&
+    expectedNotaFromKe &&
+    notaFromNo === expectedNotaFromKe &&
+    (!notaCol || notaCol === expectedNotaFromKe)
+  );
+
+  const items = [
+    { label: `Ke (${keVal || '-'} vs ${expectedCabFromNota || '?'})`, ok: keOk },
+    { label: `Nota (${notaFromNo || '-'}${notaCol && notaCol !== notaFromNo ? `/${notaCol}` : ''} vs ${expectedNotaFromKe || '?'})`, ok: notaOk }
+  ];
+
+  const allOk = keOk && notaOk;
+  const rowsHtml = items.map(i => {
+    const icon = i.ok
+      ? `<i class="fa fa-check-circle text-emerald-400"></i>`
+      : `<i class="fa fa-times-circle text-rose-400"></i>`;
+    const color = i.ok ? 'text-emerald-300' : 'text-rose-300';
+    return `<span class="inline-flex items-center gap-0.5 text-[9px] font-bold ${color}" title="${i.label}">${icon}${i.label.split(' ')[0]}</span>`;
+  }).join('');
+
+  const summary = allOk
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-black"><i class="fa fa-check"></i> OK</span>`
+    : `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px] font-black"><i class="fa fa-times"></i> CEK</span>`;
+
+  return `
+    <div class="flex flex-col items-center gap-0.5 leading-none" title="${items.map(i => `${i.ok ? '✓' : '✕'} ${i.label}`).join(' | ')}">
+      ${summary}
+      <div class="flex items-center justify-center gap-1.5 flex-wrap">${rowsHtml}</div>
+    </div>
+  `;
+}
+
 async function loadAllocationModule() {
   const tbody = document.getElementById('allocTableBody');
   if (tbody) {
-    tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-cyan-400 italic">Memuat data Allocation...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-center text-cyan-400 italic">Memuat data Allocation...</td></tr>';
   }
 
   try {
-    const rows = typeof fetchAllSupabaseTable === 'function'
-      ? await fetchAllSupabaseTable(ALLOC_TABLE)
-      : (await dbClient.from(ALLOC_TABLE).select('*').order('tanggal', { ascending: false })).data || [];
+    await loadAllocRefCabangMaps();
 
-    allAllocationRows = Array.isArray(rows) ? rows : [];
+    let rows = [];
+    if (typeof fetchAllSupabaseTable === 'function') {
+      rows = await fetchAllSupabaseTable(ALLOC_TABLE);
+    } else {
+      const { data, error } = await dbClient
+        .from(ALLOC_TABLE)
+        .select('*')
+        .order('id', { ascending: false });
+      if (error) throw error;
+      rows = data || [];
+    }
+
+    // Urutkan by id descending (inputan terakhir di paling atas), fallback ke tanggal jika id tidak numerik
+    allAllocationRows = (Array.isArray(rows) ? [...rows] : []).sort((a, b) => {
+      const numA = Number(a?.id);
+      const numB = Number(b?.id);
+      if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
+        return numB - numA;
+      }
+      const strA = String(a?.id ?? '');
+      const strB = String(b?.id ?? '');
+      if (strA !== strB) {
+        return strB.localeCompare(strA, undefined, { numeric: true });
+      }
+      return String(b?.tanggal ?? '').localeCompare(String(a?.tanggal ?? ''));
+    });
+
     applyAllocFilter();
   } catch (err) {
     console.error('Gagal memuat Data_Allocation:', err);
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-rose-400">Gagal memuat data: ${err.message || ''}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-rose-400">Gagal memuat data: ${err.message || ''}</td></tr>`;
     }
   }
 }
@@ -16982,7 +17418,7 @@ function renderAllocationTable() {
   if (btnNext) btnNext.disabled = allocCurrentPage >= totalPages;
 
   if (pageRows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-500 italic">Tidak ada data Allocation</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-gray-500 italic">Tidak ada data Allocation</td></tr>';
     return;
   }
 
@@ -17002,6 +17438,7 @@ function renderAllocationTable() {
             <button type="button" onclick="hapusAllocation('${safeId}')" class="px-2 py-0.5 rounded bg-rose-600/80 hover:bg-rose-600 text-[10px]">Hapus</button>
           </div>
         </td>
+        <td class="p-2 text-center whitespace-nowrap">${cekDataAllocationRow(r)}</td>
       </tr>
     `;
   }).join('');
@@ -17106,6 +17543,88 @@ async function hapusAllocation(encodedId) {
     Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1500, showConfirmButton: false, background: '#1e252e', color: '#fff' });
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'Gagal Hapus', text: err.message || '', background: '#1e252e', color: '#fff' });
+  }
+}
+
+async function SicronAllocation() {
+  const confirm = await Swal.fire({
+    title: 'Sinkron Nota & Ke Allocation?',
+    text: 'Hanya baris Data_Allocation yang nota atau ke-nya masih kosong yang akan diisi dari Ref_Cabang.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Sinkronkan',
+    cancelButtonText: 'Batal',
+    confirmButtonColor: '#d97706',
+    background: '#1e252e',
+    color: '#fff',
+    customClass: { container: 'z-[99999]' }
+  });
+
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({
+    title: 'Menyinkronkan...',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading(),
+    background: '#1e252e',
+    color: '#fff',
+    customClass: { container: 'z-[99999]' }
+  });
+
+  try {
+    await loadAllocRefCabangMaps();
+
+    const rows = typeof fetchAllSupabaseTable === 'function'
+      ? await fetchAllSupabaseTable(ALLOC_TABLE)
+      : (await dbClient.from(ALLOC_TABLE).select('*')).data || [];
+
+    const targets = [];
+    for (const row of (Array.isArray(rows) ? rows : [])) {
+      if (row.id === undefined || row.id === null) continue;
+
+      const keCurrent = String(row.ke || '').trim().toUpperCase();
+      const notaCurrent = String(row.nota || '').trim().toUpperCase();
+
+      const resolvedKe = keCurrent || allocRefNotaToCab[notaCurrent] || '';
+      const resolvedNota = notaCurrent || allocRefCabangById[resolvedKe] || '';
+
+      const patchBody = {};
+      if (!keCurrent && resolvedKe) patchBody.ke = resolvedKe;
+      if (!notaCurrent && resolvedNota) patchBody.nota = resolvedNota;
+
+      if (Object.keys(patchBody).length > 0) {
+        targets.push({ id: row.id, patchBody });
+      }
+    }
+
+    let updatedCount = 0;
+    for (const item of targets) {
+      const { error } = await dbClient
+        .from(ALLOC_TABLE)
+        .update(item.patchBody)
+        .eq('id', item.id);
+      if (!error) updatedCount++;
+    }
+
+    await loadAllocationModule();
+    Swal.fire({
+      icon: 'success',
+      title: 'SicronAllocation Selesai',
+      text: `${updatedCount} dari ${targets.length} baris kosong berhasil diperbarui.`,
+      background: '#1e252e',
+      color: '#fff',
+      customClass: { container: 'z-[99999]' }
+    });
+  } catch (err) {
+    console.error('SicronAllocation Error:', err);
+    Swal.fire({
+      icon: 'error',
+      title: 'Gagal Sinkron',
+      text: err.message || 'Terjadi kesalahan saat sinkronisasi Allocation.',
+      background: '#1e252e',
+      color: '#fff',
+      customClass: { container: 'z-[99999]' }
+    });
   }
 }
 
