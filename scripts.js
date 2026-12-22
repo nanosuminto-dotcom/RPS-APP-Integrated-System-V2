@@ -12504,15 +12504,16 @@ function parseLocalDateOnly(val) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-function nextWeekdayOnOrAfter(baseDate, targetDay, pushIfSameDay = false) {
-  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
-  let diff = (targetDay - d.getDay() + 7) % 7;
-  if (diff === 0 && pushIfSameDay) diff = 7;
-  d.setDate(d.getDate() + diff);
+function getMondayOfCycle(dateObj) {
+  const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+  const day = d.getDay(); // 0=Min, 1=Sen, 2=Sel, 3=Rab, 4=Kam, 5=Jum, 6=Sab
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diffToMonday);
   return d;
 }
 
-function hitungJadwalOtomatis() {
+function hitungJadwalOtomatis(options = {}) {
+  const enforceToday = Boolean(options.enforceToday); // default false agar murni ikut tgljt
   const cbs = document.querySelectorAll('.inv-chk-pro:checked');
   const info = document.getElementById('info_jadwal');
   if (!info) return;
@@ -12536,24 +12537,28 @@ function hitungJadwalOtomatis() {
 
   const tglMax = new Date(Math.max(...validTimes));
   const jenis = (document.getElementById('f_jenis_bayar')?.value || "Transfer").trim().toLowerCase();
-  const isTransfer = jenis === "transfer";
-  const targetDay = isTransfer ? 1 : 2; // 1 = Senin (Transfer), 2 = Selasa (Giro / non-transfer)
+  const dayOffset = jenis === "transfer" ? 0 : 1; // 0 = Senin (Transfer), 1 = Selasa (Giro / non-transfer)
 
   const dayMax = tglMax.getDay(); // 0=Min, 1=Sen, 2=Sel, 3=Rab, 4=Kam, 5=Jum, 6=Sab
-  const cutOffNextCycle = dayMax === 0 || dayMax >= 4; // Kamis, Jumat, Sabtu, Minggu -> siklus berikutnya
+  const isNextWeek = dayMax === 0 || dayMax >= 4; // Kamis-Minggu -> minggu depan
 
-  let tglBayar = nextWeekdayOnOrAfter(tglMax, targetDay, false);
-  if (cutOffNextCycle) {
-    // Pastikan minimal melewati akhir minggu jatuh tempo ke siklus berikutnya
-    const daysToNextMonday = (1 - dayMax + 7) % 7 || 7;
-    const anchorNextWeek = new Date(tglMax.getFullYear(), tglMax.getMonth(), tglMax.getDate() + daysToNextMonday);
-    tglBayar = nextWeekdayOnOrAfter(anchorNextWeek, targetDay, false);
+  const monday = getMondayOfCycle(tglMax);
+  if (isNextWeek) {
+    monday.setDate(monday.getDate() + 7);
   }
 
-  const hariIni = new Date();
-  hariIni.setHours(0, 0, 0, 0);
-  if (tglBayar < hariIni) {
-    tglBayar = nextWeekdayOnOrAfter(hariIni, targetDay, false);
+  let tglBayar = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + dayOffset);
+
+  if (enforceToday) {
+    const hariIni = new Date();
+    hariIni.setHours(0, 0, 0, 0);
+    if (tglBayar < hariIni) {
+      const mondayToday = getMondayOfCycle(hariIni);
+      tglBayar = new Date(mondayToday.getFullYear(), mondayToday.getMonth(), mondayToday.getDate() + dayOffset);
+      if (tglBayar < hariIni) {
+        tglBayar.setDate(tglBayar.getDate() + 7);
+      }
+    }
   }
 
   const yyyy = tglBayar.getFullYear();
