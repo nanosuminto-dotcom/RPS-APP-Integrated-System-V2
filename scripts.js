@@ -17689,15 +17689,30 @@ async function prosesImportAllocation() {
       const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
 
+      if (typeof loadAllocRefCabangMaps === 'function') {
+        await loadAllocRefCabangMaps();
+      }
+
       const mapByNota = new Map();
       rows.slice(1).forEach(row => {
         const noNota = String(row[0] ?? '').trim();
         if (!noNota) return;
+
+        const keVal = String(row[3] ?? '').trim().toUpperCase();
+        const dashIdx = noNota.indexOf('-');
+        const notaFromNo = dashIdx >= 2
+          ? noNota.toUpperCase().slice(dashIdx - 2, dashIdx).trim()
+          : noNota.toUpperCase().slice(0, 2).trim();
+
+        const resolvedKe = keVal || (typeof allocRefNotaToCab !== 'undefined' ? allocRefNotaToCab[notaFromNo] : '') || '';
+        const resolvedNota = (typeof allocRefCabangById !== 'undefined' ? allocRefCabangById[resolvedKe] : '') || notaFromNo || null;
+
         mapByNota.set(noNota, {
           no_nota: noNota,
           tanggal: normalizeDateAlloc(row[1]),
           dari: String(row[2] ?? '').trim(),
-          ke: String(row[3] ?? '').trim(),
+          ke: resolvedKe,
+          nota: resolvedNota,
           keterangan: String(row[4] ?? '').trim() || null,
           nilai: Number(String(row[5] ?? 0).replace(/[^0-9.-]/g, '')) || 0
         });
