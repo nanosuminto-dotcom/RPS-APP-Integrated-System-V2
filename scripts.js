@@ -12492,62 +12492,82 @@ async function renderHistory() {
   }
 }
 
+function parseLocalDateOnly(val) {
+  if (!val || val === '-') return null;
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function nextWeekdayOnOrAfter(baseDate, targetDay, pushIfSameDay = false) {
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+  let diff = (targetDay - d.getDay() + 7) % 7;
+  if (diff === 0 && pushIfSameDay) diff = 7;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
 function hitungJadwalOtomatis() {
   const cbs = document.querySelectorAll('.inv-chk-pro:checked');
   const info = document.getElementById('info_jadwal');
   if (!info) return;
-  if (cbs.length === 0) { info.innerText = "-"; info.dataset.iso = ""; return; }
 
-  let validDates = Array.from(cbs)
-    .map(c => c.dataset.tempo)
-    .filter(t => t && t !== '-')
-    .map(t => new Date(t).getTime());
-
-  if (validDates.length === 0) {
+  if (cbs.length === 0) {
     info.innerText = "-";
     info.dataset.iso = "";
     return;
   }
 
-  let tglMax = new Date(Math.max(...validDates));
-  const jenis = document.getElementById('f_jenis_bayar')?.value || "Transfer";
-  const targetDay = (jenis === "Transfer") ? 1 : 2; 
-  
-  let tglBayar = new Date(tglMax);
-  let hariJatuhTempo = tglMax.getDay(); 
+  const validTimes = Array.from(cbs)
+    .map(c => parseLocalDateOnly(c.dataset.tempo))
+    .filter(Boolean)
+    .map(d => d.getTime());
 
-  if (hariJatuhTempo >= 3 || hariJatuhTempo === 0) {
-    tglBayar.setDate(tglBayar.getDate() + 7);
+  if (validTimes.length === 0) {
+    info.innerText = "-";
+    info.dataset.iso = "";
+    return;
   }
 
-  let selisih = targetDay - tglBayar.getDay();
-  tglBayar.setDate(tglBayar.getDate() + selisih);
+  const tglMax = new Date(Math.max(...validTimes));
+  const jenis = (document.getElementById('f_jenis_bayar')?.value || "Transfer").trim().toLowerCase();
+  const isTransfer = jenis === "transfer";
+  const targetDay = isTransfer ? 1 : 2; // 1 = Senin (Transfer), 2 = Selasa (Giro / non-transfer)
+
+  const dayMax = tglMax.getDay(); // 0=Min, 1=Sen, 2=Sel, 3=Rab, 4=Kam, 5=Jum, 6=Sab
+  const cutOffNextCycle = dayMax === 0 || dayMax >= 4; // Kamis, Jumat, Sabtu, Minggu -> siklus berikutnya
+
+  let tglBayar = nextWeekdayOnOrAfter(tglMax, targetDay, false);
+  if (cutOffNextCycle) {
+    // Pastikan minimal melewati akhir minggu jatuh tempo ke siklus berikutnya
+    const daysToNextMonday = (1 - dayMax + 7) % 7 || 7;
+    const anchorNextWeek = new Date(tglMax.getFullYear(), tglMax.getMonth(), tglMax.getDate() + daysToNextMonday);
+    tglBayar = nextWeekdayOnOrAfter(anchorNextWeek, targetDay, false);
+  }
 
   const hariIni = new Date();
   hariIni.setHours(0, 0, 0, 0);
-
   if (tglBayar < hariIni) {
-    let tglMaju = new Date(hariIni);
-    let hariIniGet = tglMaju.getDay();
-    let jarakMaju = targetDay - hariIniGet;
-    if (jarakMaju <= 0) jarakMaju += 7; 
-    tglMaju.setDate(tglMaju.getDate() + jarakMaju);
-    tglBayar = tglMaju;
+    tglBayar = nextWeekdayOnOrAfter(hariIni, targetDay, false);
   }
 
-  let yyyy = tglBayar.getFullYear();
-  let mm = String(tglBayar.getMonth() + 1).padStart(2, '0');
-  let dd = String(tglBayar.getDate()).padStart(2, '0');
+  const yyyy = tglBayar.getFullYear();
+  const mm = String(tglBayar.getMonth() + 1).padStart(2, '0');
+  const dd = String(tglBayar.getDate()).padStart(2, '0');
 
   info.dataset.iso = `${yyyy}-${mm}-${dd} 07:00:00`;
-  info.innerText = "Estimasi Bayar: " + tglBayar.toLocaleDateString('id-ID', { 
-    weekday: 'long', 
-    day: 'numeric', 
+  info.innerText = "Estimasi Bayar: " + tglBayar.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
     month: 'long',
     year: 'numeric'
   });
 }
-
 // --- A. FUNGSI SIMPAN (SAVEONLY) ---
 async function saveOnly() {
   const btn = document.getElementById('btnSimpan');
