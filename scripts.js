@@ -12512,8 +12512,25 @@ function getMondayOfCycle(dateObj) {
   return d;
 }
 
+function getUpdateDateRef(overrideDate) {
+  if (overrideDate) {
+    const parsed = parseLocalDateOnly(overrideDate);
+    if (parsed) return parsed;
+  }
+  const inputIds = ['f_tgl_bayar', 'tgl_bayar', 'filterTglBayar'];
+  for (const id of inputIds) {
+    const el = document.getElementById(id);
+    if (el && el.value) {
+      const parsed = parseLocalDateOnly(el.value);
+      if (parsed) return parsed;
+    }
+  }
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
 function hitungJadwalOtomatis(options = {}) {
-  const enforceToday = Boolean(options.enforceToday); // default false agar murni ikut tgljt
+  const enforceToday = options.enforceToday !== undefined ? Boolean(options.enforceToday) : true;
   const cbs = document.querySelectorAll('.inv-chk-pro:checked');
   const info = document.getElementById('info_jadwal');
   if (!info) return;
@@ -12550,14 +12567,11 @@ function hitungJadwalOtomatis(options = {}) {
   let tglBayar = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + dayOffset);
 
   if (enforceToday) {
-    const hariIni = new Date();
-    hariIni.setHours(0, 0, 0, 0);
-    if (tglBayar < hariIni) {
-      const mondayToday = getMondayOfCycle(hariIni);
-      tglBayar = new Date(mondayToday.getFullYear(), mondayToday.getMonth(), mondayToday.getDate() + dayOffset);
-      if (tglBayar < hariIni) {
-        tglBayar.setDate(tglBayar.getDate() + 7);
-      }
+    const tglUpdate = getUpdateDateRef(options.updateDate);
+    if (tglMax < tglUpdate || tglBayar < tglUpdate) {
+      const mondayUpdate = getMondayOfCycle(tglUpdate);
+      mondayUpdate.setDate(mondayUpdate.getDate() + 7);
+      tglBayar = new Date(mondayUpdate.getFullYear(), mondayUpdate.getMonth(), mondayUpdate.getDate() + dayOffset);
     }
   }
 
